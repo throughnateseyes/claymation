@@ -1,0 +1,87 @@
+// clay-panel.js: an optional control strip. Cameras, time of day, "take it apart" switches, and Save video.
+import { MOODS, FORMATS } from './claykit.js';
+
+export const PARTS = [
+  ['twos', '12 frames a second', 'Off: 60, smooth like a video game'],
+  ['boil', 'Boil', 'Off: nothing looks touched between frames'],
+  ['lumps', 'Lumpy shapes', 'Off: machine-perfect shapes'],
+  ['prints', 'Fingerprints', 'Off: smooth plastic'],
+  ['fuzz', 'Fuzz and wax', 'Off: hard edges, greyer shadows'],
+  ['colour', 'Bright colour', 'Off: bare grey clay'],
+  ['lens', 'Macro lens', 'Off: everything sharp, so it stops looking small'],
+  ['soft', 'Shadows', 'Off: pieces float'],
+  ['flicker', 'Light flicker', 'Off: perfectly steady lamps and tripod'],
+  ['grain', 'Film grain', 'Off: clean and digital'],
+];
+const CSS = `.cp{position:fixed;left:16px;bottom:16px;z-index:5;max-width:min(700px,calc(100vw - 32px));font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
+.cp *{box-sizing:border-box}.cp-bar{display:flex;gap:6px;flex-wrap:wrap}
+.cp button,.cp select{font:inherit;color:inherit;min-height:40px;border:0;border-radius:12px;padding:8px 14px;background:#fffaf3;box-shadow:0 2px 0 #35204a26,0 4px 14px #35204a1f;cursor:pointer}
+.cp button[aria-pressed=true],.cp button[aria-expanded=true]{background:#352a40;color:#fffaf3}
+.cp button:focus-visible,.cp select:focus-visible,.cp input:focus-visible{outline:3px solid #7a5cff;outline-offset:2px}
+.cp-box{width:min(340px,100%);background:#fffaf3;border-radius:18px;padding:10px;margin-bottom:8px;box-shadow:0 8px 30px #35204a33;max-height:min(62vh,560px);overflow:auto}
+.cp-box label{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:10px;cursor:pointer}.cp-box label:hover{background:#35204a0d}
+.cp-box small{display:block;color:#6d6078;font-weight:400}.cp-box input{width:20px;height:20px;accent-color:#7a5cff;flex:none}
+.cp[hidden],.cp [hidden]{display:none!important}`;
+
+// options: save(blob, filename) replaces the browser download (false hides the button); extra(el) returns more buttons for the bar.
+export function panel(stage, { save, extra } = {}) {
+  if (new URLSearchParams(location.search).has('hold')) return null;
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  document.head.append(el('style', { textContent: CSS }));
+  const root = el('div', { className: 'cp' }), box = el('div', { className: 'cp-box', hidden: true }), bar = el('div', { className: 'cp-bar' });
+  const cap = (s) => s[0].toUpperCase() + s.slice(1).replace(/-/g, ' ');
+
+  const boxes = PARTS.map(([k, name, off]) => {
+    const c = el('input', { type: 'checkbox', checked: stage.look[k] });
+    c.onchange = () => stage.set(k, c.checked);
+    box.append(el('label', {}, c, el('span', {}, name, el('small', { textContent: off }))));
+    return [k, c];
+  });
+  const all = el('button', { type: 'button', textContent: 'Switch everything off' });
+  all.onclick = () => { const on = boxes.some(([, c]) => !c.checked); boxes.forEach(([k, c]) => { c.checked = on; stage.set(k, on); }); all.textContent = on ? 'Switch everything off' : 'Put it all back'; };
+  box.append(all);
+  const apart = el('button', { type: 'button', textContent: 'Take it apart' });
+  apart.setAttribute('aria-expanded', 'false');
+  apart.onclick = () => { box.hidden = !box.hidden; apart.setAttribute('aria-expanded', String(!box.hidden)); };
+
+  const pick = (label, list, value, on) => {
+    const s = el('select'); s.setAttribute('aria-label', label);
+    list.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t })));
+    s.value = value; s.onchange = () => on(s.value); return s;
+  };
+  const cams = pick('Camera', [...(stage.hasFilm ? [['film', 'Play the film']] : []), ...Object.keys(stage.shots).map((n) => [n, cap(n)]), ['free', 'Drag to look']],
+    stage.hasFilm ? 'film' : Object.keys(stage.shots)[0], (v) => { if (v !== 'free') stage.use(v); });
+  stage.onCamera = (n) => { cams.value = n; };
+  const mood = pick('Time of day', Object.keys(MOODS).map((m) => [m, cap(m)]), stage.moodName, (v) => stage.mood(v));
+
+  const rec = el('button', { type: 'button', textContent: 'Save video' });
+  rec.onclick = async () => {
+    rec.disabled = true;
+    const [width, height] = innerHeight > innerWidth ? FORMATS.reel : FORMATS['1080p'];
+    try {
+      const blob = await stage.record({ width, height, onProgress: (p) => { rec.textContent = `Filming ${Math.round(p * 100)}%`; } });
+      if (save) await save(blob, 'clay-scene.mp4');
+      else { const a = el('a', { href: URL.createObjectURL(blob), download: 'clay-scene.mp4' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+      rec.textContent = 'Save video';
+    } catch (e) { console.warn(e); rec.textContent = 'Could not save video'; setTimeout(() => { rec.textContent = 'Save video'; }, 3000); }
+    rec.disabled = false;
+  };
+  // sound on/off: browsers keep a page quiet until it is clicked, so the first click anywhere starts it            // [sound]
+  const snd = stage.sound?.active ? el('button', { type: 'button' }) : null;                                     // [sound]
+  if (snd) { const show = () => { snd.textContent = stage.sound.playing ? 'Sound on' : 'Sound off'; snd.setAttribute('aria-pressed', String(stage.sound.playing)); }; snd.onclick = () => { stage.sound.toggle(); show(); }; stage.sound.onChange(show); show(); }   // [sound]
+  const glb = el('button', { type: 'button', textContent: 'Save 3D model' });
+  glb.onclick = async () => {
+    glb.disabled = true; glb.textContent = 'Packing the model';
+    try {
+      const blob = await (await import('./clay-export.js')).exportGLB(stage);
+      if (save) await save(blob, 'clay-scene.glb');
+      else { const a = el('a', { href: URL.createObjectURL(blob), download: 'clay-scene.glb' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+      glb.textContent = 'Save 3D model';
+    } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
+    glb.disabled = false;
+  };
+  bar.append(apart, cams, mood, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
+  root.append(box, bar); document.body.append(root);
+  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) root.hidden = !root.hidden; });
+  return root;
+}

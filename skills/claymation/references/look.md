@@ -1,0 +1,99 @@
+# The look: what each ingredient does
+
+Every ingredient has a switch. In the page, press "Take it apart". In code, `stage.set('boil', false)`. From the
+command line, `capture.mjs my-scene apart` photographs the same frame with each one missing.
+
+| Switch | What it is | Kit value | Without it |
+|---|---|---|---|
+| `twos` | The world updates 12 times a second, each pose held for two film frames | 12 fps | Smooth, like a video game |
+| `boil` | Each object swaps between three slightly different sculpts | `boil: 0.3` of the wobble | Looks like a moving statue |
+| `lumps` | Shapes pushed out of true by soft noise; a pressed seam where two lumps join | `wobble`: 3.5% of the object's radius | Machine-made, vinyl toy |
+| `prints` | Thumb dents that dent the outline, partial fingerprints, palm ridges along rolls, colour smears, all in world units | `bump` 0.028, size from `thumb` | Smooth plastic |
+| `fuzz` | Lint at the edges, stray fibres and dust from the table, light soaking in, soft sheen | `sheen` 0.3 | Hard edges, grey shadows |
+| `colour` | Saturated blocks of clay with faint kneading streaks, pigment flecks, a smear of the neighbour's colour at joins | authored per scene | Shows the form alone: use it to check lighting |
+| `lens` | Depth blur and a soft vignette | `focus: 1`, 24 to 30 degrees | Everything sharp, so it looks full-size |
+| `soft` | Cast shadows and contact darkening | on | Pieces float |
+| `flicker` | Lamps wander 2%, the tripod gets nudged | on | Too steady to be handmade |
+| `grain` | Film grain, new every frame | 0.026 | Clean and digital |
+
+The three that matter most, in order: **the lens, the lumps, the frame rate.** If time is short, get those right.
+
+## Why low frame rate works
+
+Film runs at 24 frames a second. Stop-motion animators usually move the puppet every second frame, which gives 12
+poses a second. The eye reads the missing in-between poses as a hand at work. Two rules keep it from just looking slow:
+
+- Poses must be strong. Hold a pose, then move a lot in one or two frames. Slow drifting at 12 fps looks like lag.
+- Only the world steps. When someone drags the camera in the page, the camera moves smoothly.
+
+Very fast things (a bee, a propeller) can run on ones with `fps: 24` in settings. Never mix rates in one scene.
+
+## Symptom to fix
+
+| It looks | Likely cause | Fix |
+|---|---|---|
+| Like plastic | Prints too big or invisible, too glossy, or parts that only touch (no seam forms) | Set `thumb` so the hero is 2 to 5 thumbs tall. Remove `coat` and low `rough` |
+| Full-size, not miniature | Deep focus, low camera, thin parts | `focus: 1.3`, raise the camera, fatten every thin part |
+| Too blurry | Close camera | `focus: 0.6`, and give the shot a `focus` point on the subject |
+| Washed out | Pale colours plus strong light | Author colours one step darker and more saturated, or `exposure: 0.7` |
+| Muddy or brown | Too many mid-tones, low sun on warm ground | Cool the ground or sea, use `morning`, add a clear accent |
+| Flat | Light from behind the camera | Turn `sun` until shadows fall sideways across the ground |
+| Dark, can't see faces | Back light | Turn `sun` the other way, or use `noon` or `fog` |
+| Empty | Too few pieces | Add a crowd: houses, trees, rocks, grass, waves |
+| Like a grid | Regular spacing | Jitter position, turn and size; mix two or three kinds; leave gaps |
+| Nervous, shimmering | Everything boils | `boil: 0` on ground, buildings and anything thin |
+| Sky is one flat colour | Camera looks too far down | Fine for a diorama. For a sky, lower the camera |
+
+## Colour
+
+Choose 6 to 9 hexes before building. A reliable split:
+
+- **Ground**: lower saturation, mid-light. Everything else sits on it.
+- **Lead family**: 3 or 4 neighbours that most pieces use.
+- **Accent**: the loudest colour, on the hero and nowhere else. In the San Francisco example it is the bridge's red-orange.
+- **Cool counterweight**: a sea, sky or shadow colour opposite the lead.
+- **Neutrals**: ink `#2b2233`, cream `#fff0dc`, stone `#cdc3da`. Never `#000` or `#fff` on large pieces.
+
+The kit warms and slightly lifts everything. Author a step darker and more saturated than you want to see.
+
+## Settings
+
+`export const settings` in `scene.js`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `radius` | 8 | How far the set reaches from its centre. Shadows, haze and zoom follow it |
+| `thumb` | 0.6 | Size of a thumbprint in units |
+| `lens` | 28 | Degrees on the frame's short side |
+| `mood` | morning | Any mood below |
+| `sun` | 0 | Degrees added to the sun's direction |
+| `exposure` | 0.78 | Lower is darker |
+| `focus` | 1 | Lens blur: 0 is sharp, 1.5 is dreamy |
+| `centre` | [0, 0, 0] | What the sun aims at |
+| `haze` | 3x and 10x radius | `[near, far]` distance fade |
+| `duration` | 12 | Seconds, when there is no film |
+| `fps` | 12 | Clay frames a second |
+
+## Night and lamps
+
+Night is where clay looks best and where it most often goes wrong. Three things to know:
+
+- **Glow does not light anything.** `glow` makes a lump shine; `stage.lamp({ at: [0, 1.6, 0.4], color: '#ffc46b', power: 8, reach: 4 })`
+  lights its neighbours. Put one beside the hero and up to five more. Both come on at night by themselves; `by: 'always'` keeps a lamp on.
+- **Keep lamps off faces.** A lamp closer than about 1.5 units to a face blows it out: move it back or drop `power` to 2 or 3.
+- **Start dark.** Aim for brightness 0.25 to 0.42. If it is blown out, lower `power` before `exposure`.
+- **Keep the hero warm and the world cool.** One orange thing in a blue and purple scene needs no arrow.
+
+`glow` takes a colour (`glow: '#ff5fa0'`), so lanterns can be pink and yellow in one model.
+
+## Moods
+
+`dawn morning noon golden dusk night fog`. Each sets sky, sun, fill, haze and how strongly `glow` lumps shine.
+`sun` in settings turns the sun for every mood: start at 0, look at the shadows, adjust by 30. `stage.mood('night')`
+fades over 1.5 seconds. Inside a mood, `night` (0 to 1) is how strongly glows and lamps shine, `az` and `el` are the sun's
+direction and height, `hemi` the overall fill, `keyI` the sun's strength. Edit or add a mood in `scene.js` before the first frame:
+
+```js
+import { MOODS, THREE } from './lib/claykit.js';
+MOODS.reef = { ...MOODS.night, top: new THREE.Color('#0d4f6e'), bot: new THREE.Color('#1f8f9e'), haze: new THREE.Color('#4fc3c0'), night: 0.4 };
+```

@@ -1,0 +1,11 @@
+# built by demo/build.mjs
+demo/lib/
+demo/scene.js
+# films are large: attach them to a GitHub release instead
+*.mp4
+# projects and captures made while trying the skill
+/work/
+frames/
+node_modules/
+.DS_Store
+Thumbs.db

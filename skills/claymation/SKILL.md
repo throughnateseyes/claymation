@@ -1,0 +1,171 @@
+---
+name: claymation
+description: >-
+  Builds 3D scenes, short films, games and interactive pages in one handmade claymation style, from a prompt ("make a
+  clay scene of San Francisco") or from reference photos: lumpy hand-pressed clay, fingerprints, 12-frames-a-second
+  stop-motion, soft fuzzy edges, bright colour and a macro lens that makes everything look tabletop-small. Runs in the
+  browser with three.js and films itself to MP4 at any size (16:9, vertical Reel, square, 4K). Use whenever something
+  should look or move like clay, claymation, plasticine, stop-motion, a clay diorama or a miniature handmade world, or
+  when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
+compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome or Edge, and nothing else.
+metadata:
+  version: "0.2.0"
+---
+
+# Claymation
+
+One style, any subject: a tabletop clay set, photographed one frame at a time. The prompt and the references decide
+the world. This skill decides how it is made, lit, moved and filmed.
+
+You write one file, `scene.js`. The kit in `lib/` handles the clay, props, light, lens, cameras, clock, sound and video.
+Do not read `lib/`: the references list everything in it. The brief
+always wins over the defaults here.
+
+## The laws: what makes it read as clay
+
+Break one on purpose if the brief asks. Break one by accident and the scene turns into plastic 3D.
+
+1. **Low frame rate, on purpose.** The world moves at 12 frames a second: film runs at 24 and the animator shoots each
+   pose twice ("on twos"). 60 looks like a video game. The kit does this; never animate with your own timer.
+2. **Boil.** Hands re-touch the clay between photos, so surfaces shiver slightly. Only what an animator would touch
+   boils: characters, vehicles, clouds, trees. Ground and buildings get `boil: 0` to `0.25`.
+3. **Nothing is straight or perfect.** Every shape is pushed out of true and every edge is fat and round. Thin parts
+   are clay rolls, never wires. If it could not be made with fingers, change it. Press parts into each other by a
+   third of a thumb: overlapping lumps of one model get a pressed, darker seam. Parts that only touch look stuck on.
+4. **A thumbprint is one size everywhere.** Prints are measured in world units, so a thumbprint on a tower and on a
+   pebble match. This tells the eye how small the set is. Set `thumb` so a hero object is 2 to 5 thumbs tall.
+5. **Bright, limited colour.** Coloured clay comes in blocks: 6 to 9 colours per scene, one lead, one loud accent kept
+   for the hero. No black, pure white or grey: use ink, cream and stone. Derive the palette from the subject.
+6. **Fuzz.** Clay picks up lint and lets light in a little. Edges glow softly and shadows stay coloured. Keep the
+   kit's `sheen`; never add gloss except on eyes, water and wet things (recipe in `references/sculpting.md`).
+7. **A macro lens.** Long lens (24 to 30 degrees), one sharp band, the rest soft. This is most of the "tiny world"
+   feeling. Focus on the hero, not the middle of the frame.
+8. **One warm key from the side, cool fill.** 45 to 70 degrees off the camera. Frontal light flattens the lumps.
+9. **Full and cosy.** 100 or more pieces in a wide shot. Repeated props go in crowds that vary in size, turn and
+   colour. Bare ground reads as unfinished.
+10. **Caricature, then scale.** Exaggerate what people remember (a bridge 4x too tall) and shrink what they do not.
+    True proportions only when asked: see `references/places.md`.
+11. **Something is alive in every shot.** At least three loops on different timings (a boat rocks, a gull flaps, fog
+    rolls), and usually one thing with a face.
+
+## Workflow
+
+### 1. Read the brief and the references
+
+Look at every reference image. Note what it gives: palette, shapes, what is most recognisable, light, mood. A photo
+gives subject and colours; a clay still or a model photo can also set the finish. Rebuild what you see in clay; never
+paste the image in. For a real place, read `references/places.md` first. For a named living artist, film or game, take
+the craft (thumbprints, big heads, warm light) and design your own characters and sets.
+
+### 2. Fill in the spec
+
+Write it at the top of `scene.js` as a comment. It stops the scene drifting.
+
+```
+SUBJECT   what it is, in one line
+ICONS     6 to 10 things someone would name if asked to draw it, most important first
+HERO      the one thing the eye lands on
+PALETTE   6 to 9 hexes: ground, lead family, accent (hero only), sky mood
+MOOD      dawn | morning | noon | golden | dusk | night | fog
+SCALE     toy (default) | true
+SHOTS     one wide, then 2 to 4 close, each with a subject and a focus point
+LIFE      3 or more loops, and who has a face
+FORMAT    1080p | reel | square | feed | 4k | interactive
+```
+
+Ask only if the subject is unclear. Otherwise pick and say what you picked.
+
+### 3. Start a project
+
+```
+node <this skill>/scripts/new.mjs my-scene --from market-street   # or city-block, room, landscape; omit for a tiny island
+node <this skill>/scripts/palette.mjs photo1.jpg photo2.jpg        # if there are reference photos: clay hexes with roles
+```
+
+This copies the kit, a page and a worked `scene.js` to edit. Leave `lib/` and `index.html` alone.
+
+Read `references/props.md` before sculpting anything: about 40 ready clay props (trees, houses, shops, stalls, lamps,
+people, cats, dogs, cars, food) at one line each. Sculpt by hand only the hero and what no prop covers.
+
+### 4. Build the hero first, then look
+
+Build the hero object and ground, set one shot, and photograph it before adding anything else:
+
+```
+node <this skill>/scripts/capture.mjs my-scene still --size 960x540
+```
+
+Open the JPEG and look at it. Fix the hero's silhouette now; it is much slower later. `references/sculpting.md` has
+the lump recipes and the full kit list.
+
+### 5. Fill the world, add life, set the shots
+
+Big shapes, then crowds, then details near the camera only. `references/motion-and-film.md` covers movement, cameras
+and films.
+
+- **Hero first, even from a starter.** Photograph the hero alone before filling the world.
+- **Cameras: never guess coordinates.** `import { coverage, frame } from './lib/clay-cameras.js'` and call
+  `coverage(stage, { hero })` at the end of `scene()` for six framed shots and a film. Adjust with
+  `frame(stage, obj, { fill, from, height })` and the named angles and moves.
+- **The table.** Unless the world should feel endless, end `scene()` with `tabletop(stage, { clutter: 0.6 })` from
+  `lib/clay-table.js`: the set gets an edge, a real desk, a soft room and the shots `bts` and `desk-level`.
+  A film that opens or ends on `bts` is what makes people believe it was made by hand. See `references/tabletop.md`.
+- **Sound (optional).** `stage.sound.ambience('rain')`, `stage.sound.music('sleepy')`, `stage.sound.cue(11.9, 'drip')`.
+  It loops with the film and goes into the MP4. Names are in `references/sound.md`.
+
+`assets/examples/san-francisco.js` (a real city) and `night-market.js` (a night scene with a character who acts) are
+30 KB each: search them for a technique, do not read them whole, do not copy them.
+
+### 6. Judge it
+
+```
+node <this skill>/scripts/capture.mjs my-scene check --json           # after each edit: numbers and page errors, no pictures
+node <this skill>/scripts/capture.mjs my-scene sheet                  # to judge: ONE labelled image of every shot + 4 film moments
+node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it will be filmed tall
+```
+
+Look at the sheet, not at a pile of stills. Ask, in this order:
+
+- Can a stranger name the subject in two seconds?
+- Does it look photographed and tabletop-small? If not, check the laws in order.
+- Is anything floating, sunk, clipped by the frame, or hiding the hero?
+- Is one area bare, or the same prop repeated in a visible grid?
+- Would the first frame make someone stop? It is the thumbnail.
+
+The script also prints numbers. Day scenes usually sit at brightness 0.5 to 0.72, saturation 0.25 to 0.45, 4 or more
+hue families, under 2% blown, under 3 million triangles. Night scenes sit at brightness 0.25 to 0.42. With the desk in frame, saturation
+and hue families read lower: judge those on a close shot. The numbers catch accidents; they do not prove it looks good.
+Do up to three rounds, worst problem first. `references/look.md` maps each symptom to its fix.
+
+### 7. Deliver
+
+- **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
+  quality: real lens blur and soft lamp shadows. Use it for the deliverable only.)
+- **Interactive:** `node <this skill>/scripts/serve.mjs my-scene`, or put the folder on any static host. The page has
+  cameras, time of day, "Take it apart" switches and Save video. Press H to hide the controls.
+- **One file to share:** `node <this skill>/scripts/bundle.mjs my-scene scene.html`
+- **3D model:** `node <this skill>/scripts/capture.mjs my-scene glb` writes a .glb for Blender or a game engine (shape,
+  colours and cameras; the clay finish stays in the kit).
+
+The page picks a quality level for the viewer's device (`?quality=low|medium|high|ultra` forces one); films and stills
+are always full quality.
+
+Then say what you built, what you simplified, anything you could not check, and whether the film has sound.
+
+## One rule for code
+
+Every movement must be a pure function of `t`: no `Math.random()`, no adding to last frame's value. That is what lets
+the capture script film any moment exactly. Use `rng(seed)` for randomness while building.
+
+## Read when you need it
+
+| File | When |
+|---|---|
+| `references/look.md` | The frame looks like plastic, flat, washed out or full-size |
+| `references/props.md` | Always, before sculpting: the ready-made props and their options |
+| `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
+| `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |
+| `references/sound.md` | Adding ambience, cues or music |
+| `references/places.md` | A real city, landmark or address, or anything "to scale" |
+| `references/motion-and-film.md` | Characters, cameras, films, vertical video |
+| `references/games-and-pages.md` | A game, a scroll story, a web page, a product shot |

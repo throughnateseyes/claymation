@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>San Francisco in clay</title>
+<meta name="claude:search" content="An interactive claymation model of San Francisco in 3D: the bridge, hills, pastel houses, sailboats and a sleepy fog bank. Drag to look around, change the time of day, switch between toy scale and true scale, take the clay look apart one ingredient at a time, and save it as a stop-motion video.">
+<style>
+/* VOICE playful, plain. IDEA a tabletop clay set under lamps. PICTURE the live scene, full screen.
+   COLOUR bay teal, bridge orange, cream clay labels. TYPE Fredoka, thumb-soft. LAYOUT title slab top left, controls bottom left. */
+:root{color-scheme:light}
+html,body{margin:0;height:100%;background:#e8c9a8;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.slab{position:fixed;left:16px;top:16px;z-index:4;max-width:min(330px,calc(100vw - 32px));background:#fffaf3;color:#352a40;border-radius:20px 24px 18px 22px;padding:14px 20px 15px;box-shadow:0 2px 0 #35204a26,0 8px 26px #35204a2b;font-family:Fredoka,system-ui,sans-serif;pointer-events:none}
+.slab h1{margin:0;font-size:clamp(24px,3vw,32px);line-height:1.05;font-weight:600;color:#c8432a;text-wrap:balance}
+.slab p{margin:6px 0 0;font-size:15px;line-height:1.35}
+.cp,.cp button,.cp select{font-family:Fredoka,system-ui,sans-serif!important}
+.wait{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#e8c9a8;color:#352a40;font:500 20px Fredoka,system-ui,sans-serif;transition:opacity .5s;text-align:center;padding:24px}
+.wait.gone{opacity:0;pointer-events:none}
+@media(max-width:600px){.slab{padding:10px 14px 11px;left:12px;top:12px;max-width:240px}.slab p{font-size:14px}.cp{left:12px!important;bottom:12px!important;max-width:calc(100vw - 24px)!important}.cp button,.cp select{padding:8px 11px!important;min-height:44px!important}}
+@media(prefers-reduced-motion:reduce){.wait{transition:none}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="stage" aria-label="A clay model of San Francisco. Drag to look around."></canvas>
+<header class="slab" id="slab"><h1>San Francisco in clay</h1><p id="note">Drag to look around.</p></header>
+<div class="wait" id="wait" role="status">Rolling out the clay…</div>
+<script type="module">
+import { mount } from './lib/claykit.js';
+import { panel } from './lib/clay-panel.js';
+import scene, { settings } from './scene.js';
+const $ = (id) => document.getElementById(id);
+await new Promise((r) => setTimeout(r, 60));                       // let the first words paint
+let stage;
+try { stage = await mount($('stage'), scene, settings); } catch (e) { $('wait').textContent = 'This scene needs WebGL 2, which this browser has turned off.'; throw e; }
+if (stage.error) { $('wait').textContent = 'The scene could not be built in this browser.'; throw new Error(stage.error); }
+$('wait').classList.add('gone');
+if (new URLSearchParams(location.search).has('hold')) $('slab').hidden = true;
+let save;
+if (window.claude?.use) { const ready = claude.use('downloads'); save = async (blob, name) => { const d = await ready; if (!d) throw new Error('saving is not available here'); await d.save({ filename: name, data: blob }); }; }
+let real = false;
+panel(stage, {
+  save,
+  extra: (el) => {
+    const b = el('button', { type: 'button', textContent: 'Show true scale' });
+    b.onclick = () => {
+      real = !real; stage.use('the-bay'); stage.trueScale(real);
+      b.textContent = real ? 'Back to toy scale' : 'Show true scale'; b.setAttribute('aria-pressed', String(real));
+      $('note').textContent = real ? 'True scale: hills and buildings at their real proportions. The fog refuses.' : 'Toy scale: landmarks are about four times too tall.';
+    };
+    return b;
+  },
+});
+</script>
+</body>
+</html>

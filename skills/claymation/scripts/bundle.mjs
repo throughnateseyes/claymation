@@ -1,0 +1,46 @@
+// Pack a clay project into one HTML file that opens anywhere (three.js still loads from its CDN).
+//   node bundle.mjs <project folder> [out.html] [--page index.html]
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2), pages = args.indexOf('--page'), page = pages >= 0 ? args.splice(pages, 2)[1] : 'index.html';
+const [dir, out = 'scene.html'] = args;
+if (!dir) { console.error('usage: node bundle.mjs <project folder> [out.html]'); process.exit(2); }
+
+// Each local module becomes a function that returns its exports; imports from packages are lifted to the top once.
+const modules = [], seen = new Map(), outside = new Map();
+function load(file) {
+  if (seen.has(file)) return seen.get(file);
+  const id = 'm' + seen.size; seen.set(file, id);
+  modules.push({ id, code: convert(fs.readFileSync(file, 'utf8'), path.dirname(file)) });
+  return id;
+}
+function convert(src, from) {
+  const names = [];
+  let code = src.replace(/^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?/gm, (_, what, spec) => {
+    if (!spec.startsWith('.')) { const k = 'x' + (outside.get(spec) ?? (outside.set(spec, outside.size), outside.get(spec))); return bind(what, k); }
+    return bind(what, load(path.resolve(from, spec)));
+  });
+  code = code.replace(/import\(\s*['"](\.[^'"]+)['"]\s*\)/g, (_, spec) => `Promise.resolve(${load(path.resolve(from, spec))})`);   // modules loaded on demand
+  code = code.replace(/^export\s+default\s+(async\s+)?function\s*(\w*)/gm, (_, a = '', n) => { const id = n || '_default'; names.push(`default: ${id}`); return `${a}function ${id}`; });
+  code = code.replace(/^export\s+((?:async\s+)?function\*?|const|let|class)\s+(\w+)/gm, (_, k, n) => { names.push(n); return `${k} ${n}`; });
+  code = code.replace(/^export\s*\{([^}]*)\};?/gm, (_, list) => { list.split(',').map((s) => s.trim()).filter(Boolean).forEach((s) => { const [a, b] = s.split(/\s+as\s+/); names.push(b ? `${b}: ${a}` : a); }); return ''; });
+  return { code, names };
+}
+function bind(what, id) {
+  const ns = what.match(/^\*\s+as\s+(\w+)$/);
+  if (ns) return `const ${ns[1]} = ${id};`;
+  const [, def, named] = what.match(/^(?:(\w+)\s*,?\s*)?(?:(\{[\s\S]*\}))?$/) ?? [];
+  return `${def ? `const ${def} = ${id}.default;` : ''}${named ? `const ${named.replace(/\s+as\s+/g, ': ')} = ${id};` : ''}`;
+}
+let html = fs.readFileSync(path.join(dir, page), 'utf8');
+html = html.replace(/<script type="module">([\s\S]*?)<\/script>/, (_, src) => {
+  const main = convert(src, dir);
+  const head = [...outside].map(([spec, i]) => `import * as x${i} from '${spec}';`).join('\n');
+  const body = modules.slice().reverse().sort((a, b) => depth(b.id) - depth(a.id)).map((m) => `const ${m.id} = (() => {\n${m.code.code}\nreturn { ${m.code.names.join(', ')} };\n})();`).join('\n');
+  return `<script type="module">\n${head}\n${body}\n${main.code}\n</script>`;
+});
+// A module that others use must come first: order by how deep its users are.
+function depth(id) { const users = modules.filter((m) => m.id !== id && new RegExp(`= ${id}[.;]`).test(m.code.code)); return users.length ? 1 + Math.max(...users.map((u) => depth(u.id))) : 0; }
+fs.writeFileSync(out, html);
+console.log(`saved ${out} (${Math.round(html.length / 1024)} KB)`);
