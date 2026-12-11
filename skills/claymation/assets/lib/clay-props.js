@@ -581,8 +581,8 @@ export function lanterns({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.35, n 
   return g;
 }
 // rain: n drops falling over x × z from `top` to the ground (low may be a function (x, z) for roofs). avoid(x, z) keeps a spot dry.
-export function rain({ x = [-5, 5], z = [-5, 5], n = 200, top = 6, low = 0, every = 1.3, color = tone(P.sky, 0.2), avoid, seed = 1 } = {}) {
-  const r = rng(seed), items = [], R = 0.06, H = 0.19, bead = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI; return [R * Math.sin(a) * Math.cos(a / 2), -Math.cos(a) * H]; });
+export function rain({ x = [-5, 5], z = [-5, 5], n = 200, top = 6, low = 0, every = 1.3, color = tone(P.sky, 0.2), size = 1, avoid, seed = 1 } = {}) {
+  const r = rng(seed), items = [], R = 0.06 * size, H = 0.19 * size, bead = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI; return [R * Math.sin(a) * Math.cos(a / 2), -Math.cos(a) * H]; });
   for (let k = 0; items.length < n && k < n * 20; k++) { const px = lerp(x[0], x[1], r()), pz = lerp(z[0], z[1], r()); if (avoid?.(px, pz)) continue; items.push({ at: [px, 0, pz], low: typeof low === 'function' ? low(px, pz) : low, ph: r(), k: 0.85 + r() * 0.3, scale: 0.8 + r() * 0.5 }); }
   const g = scatter([{ turn: bead, color, detail: 0.45 }], items, { wobble: 0.004, boil: 0, mat: { rough: 0.25, coat: 0.8 } });
   g.tick = (t) => g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1; return { at: [it.at[0] - u * 0.3, lerp(top, it.low, u), it.at[2]], rot: [0, 0, -0.05] }; });

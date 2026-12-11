@@ -17,7 +17,7 @@ metadata:
 One style, any subject: a tabletop clay set, photographed one frame at a time. The prompt and the references decide
 the world. This skill decides how it is made, lit, moved and filmed.
 
-You write one file, `scene.js`. The kit in `lib/` handles the clay, props, light, lens, cameras, clock, sound and video.
+`<this skill>` below means the folder this file is in. You write one file, `scene.js`. The kit in `lib/` handles the clay, props, light, lens, cameras, clock, sound and video.
 Do not read `lib/`: the references list everything in it. The brief
 always wins over the defaults here.
 

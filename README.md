@@ -5,21 +5,76 @@ stop-motion world on a desk: one you can look around, film, or turn into a game.
 
 ![A clay island on a desk](gallery/tabletop.jpg)
 
-| | | |
-|---|---|---|
-| ![San Francisco](gallery/san-francisco.jpg) | ![Night market](gallery/night-market.jpg) | ![Ramen shop](gallery/ramen-shop.jpg) |
-| A whole city, toy scale or true scale | A rainy night with one tired cat | Made by an agent that had only the sentence |
+| | | | |
+|---|---|---|---|
+| ![San Francisco](gallery/san-francisco.jpg) | ![Night market](gallery/night-market.jpg) | ![Ramen shop](gallery/ramen-shop.jpg) | ![Bookshop](gallery/bookshop.jpg) |
+| A whole city, toy scale or true scale | A rainy night with one tired cat | Made by an agent that had only the sentence | Made by the smaller Sonnet model |
 
 ## Install
+
+One line, from your project folder:
 
 ```
 npx skills add throughnateseyes/claymation
 ```
 
-Or copy `skills/claymation` into your agent's skills folder (for Claude Code: `~/.claude/skills/`).
+It asks which agent you use and whether to install for this project or for all of them. To skip the questions:
+`npx skills add throughnateseyes/claymation -a claude-code -y`
 
-Scenes run in any browser with WebGL2. Filming from the command line needs Node 22+ and Chrome or Edge. There is
-nothing to `npm install`, no render farm and no paid API: everything is drawn on your own machine.
+Or hand your agent the link and let it do the install:
+
+> Install the skill from https://github.com/throughnateseyes/claymation, then make me a clay scene of a duck pond.
+
+Or by hand: copy the `skills/claymation` folder into `~/.claude/skills/` (every project) or `.claude/skills/` (one
+project). Other agents that read skill folders work the same way.
+
+## What you need
+
+- **An agent that can run commands on your computer**, such as Claude Code. All testing so far was in Claude Code.
+- **Node 22 or newer**, and **Chrome or Edge**. Most computers with a coding agent already have both.
+- **An internet connection** the first time a scene opens: it loads three.js from a CDN.
+
+There is nothing else to install: no `npm install`, no Python, no ffmpeg, no render farm, no paid API. Scenes are
+drawn by your own graphics card, in a browser.
+
+In the claude.ai chat apps you can upload the skill as a ZIP, but that is untested, and the filming scripts need
+Chrome on a real computer.
+
+## Use it
+
+Ask in plain words. The skill loads itself when you mention clay, claymation or stop-motion.
+
+1. **You say** "make a clay scene of our street in the rain, as a 10-second Reel", with photos if you have them.
+2. **It asks** up to three quick questions and shows you a storyboard in words. Say "just make it" to skip this.
+3. **It builds**, checks its own work in pictures, and shows you a storyboard picture of every cut.
+4. **You get** a folder with the scene, a page to look around, and the film as an MP4.
+
+After that, the page is yours and costs nothing to use: drag to look around, change the time of day, take the
+clay look apart, and press **Save video** or **Save 3D model** as often as you like.
+
+## How much of your plan it uses
+
+Be ready for this: **a scene is a big job for an agent.** It writes a few hundred lines of sculpture and looks at
+its own pictures several times.
+
+| Test scene | Model | Tokens | Time |
+|---|---|---|---|
+| Ramen shop, from one sentence | Opus class | about 140,000 | 6 minutes |
+| Lighthouse, from three photos | Opus class | about 195,000 | 12 minutes |
+| Bookshop with a sleeping cat, from one sentence | Sonnet | about 130,000 | 5 minutes |
+
+Anthropic does not publish how tokens turn into plan usage, so we cannot give you a percentage. On a $20 Pro plan,
+expect one scene to take a real share of a 5-hour session. Run `/usage` before and after your first scene to see
+your own number.
+
+To spend less:
+
+- **Start small.** "A clay scene of X" (a page to look around) costs less than a film with a story.
+- **Say "just make it".** It skips the questions and the approval stops.
+- **Ask for changes, not rebuilds.** "Make it night" or "swap the cat for a dog" is a small edit.
+- **Use the page.** Looking around, changing the light and saving videos from the page use no tokens at all.
+- **Use a smaller model.** Sonnet built the bookshop above without help, and smaller models use up a plan more slowly.
+- **Use a starter.** "Start from the market-street starter" gives the agent a finished scene to edit.
 
 ## Try saying
 
@@ -51,18 +106,6 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | Something to share | One HTML file with the whole scene inside |
 | A model | A .glb for Blender or a game engine |
 | A game or web page | The same clay, driven by your own code |
-
-## How a session goes
-
-1. You describe the scene, or hand over photos.
-2. The agent asks up to three quick questions (the star, the mood, where it will be posted), then shows you a
-   storyboard in words.
-3. It sculpts the hero first and photographs it, then fills the world from about 40 ready-made props.
-4. It frames the cameras automatically, puts the set on a desk, and checks one contact sheet of every shot.
-5. It shows you a storyboard picture of the film, cut by cut. You change what you like.
-6. It renders the final film, the page or both, and says what it could not check.
-
-In two tests, an agent took six to ten minutes per scene.
 
 ![A storyboard: the film cut by cut](gallery/storyboard.jpg)
 

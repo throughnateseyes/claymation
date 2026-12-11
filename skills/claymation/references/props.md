@@ -59,7 +59,7 @@ In a `crowd` they cost about 60%.
 | `chair` / `table` | chair (seat 0.32) / table (top 0.55) with chairs round it | `kind` round, square; `chairs`, `cloth`, `cushion` | 2 / 9 k |
 | `door` / `window` | flat pieces to press onto a wall: `move(window(), [x, y, wallZ], turn)` | `w`, `h`, `shutters`, `bars`, `glow`, `arch` | 0.5 k |
 | `bridge` | stone arch bridge along x; `.deck(x)` is its path height | `span`, `width`, `h` | 11 k |
-| `puddle` | wet oval with lamp-colour glints | `w`, `d`, `glints` | 1 k |
+| `puddle` | wet oval with lamp-colour glints | `w`, `d`, `glints` (a list of colours) | 1 k |
 | `bowl` / `cup` / `bread` / `fruit` | food: bowl 0.44 across, mug 0.25 tall | bowl `fill` noodles, rice, soup; cup `kind` mug, tea; bread `kind` loaf, bun, baguette; fruit `kind` apple, orange, pear, banana, grapes | 0.5 to 3 k |
 | `figure` | far-away person for crowds, 1 tall | `top`, `skin`, `hair`, `umbrella` colour | 3 to 7 k |
 | `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, cap, curly, none; `top`, `bottom`, `skin`, `hair`, `umbrella`, `path` | 12 k (16) |
@@ -71,7 +71,7 @@ In a `crowd` they cost about 60%.
 | `van` | living: van 2.1 long or bus 3.2 | `kind` van, bus; `color`, `stripe` | 8 to 9 k (7) |
 | `bike` | living: fat-tyred bike, leans when parked | `color`, `basket` | 7 k (3) |
 | `boat` | living: boat that rocks; root at the waterline | `kind` row, sail; `color`, `sail` | 4 k (1) |
-| `rain` | living: falling drops (one draw; blue only, so scatter your own flakes for snow) | `x`, `z`, `n`, `top`, `low` (number or `(x, z) =>`), `avoid` | 0.3 k each |
+| `rain` | living: falling drops (one draw). Drops near the lens look huge: keep them out of the strip in front of the camera with `avoid`, or shrink them | `x`, `z` (ranges), `n`, `top`, `low` (the height drops stop at: a number or `(x, z) =>`), `avoid` (`(x, z) =>` true where none should fall), `color`, `size` (1; 0.6 for fine rain) | 0.3 k each |
 | `steam` | living: cotton puffs rising and fading | `at`, `size`, `n`, `every`, `rise` | 2 k |
 
 ## Placing living things
