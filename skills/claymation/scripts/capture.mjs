@@ -1,6 +1,6 @@
 // Photograph or film a clay scene in headless Chrome. Needs only Node 22+ and Chrome or Edge: no packages, no ffmpeg.
 //
-//   node capture.mjs <project folder> [shots ...] [--size 1080p] [--out <folder or file.mp4/.jpg>] [--mood golden] [--shot name] [--set twos=0] [--name prefix]
+//   node capture.mjs <project folder> [shots ...] [--size 1080p] [--out <folder or file.mp4/.jpg>] [--mood golden] [--shot name] [--silent] [--set twos=0] [--name prefix]
 //
 // Shots:  still[=SEC[,SEC...]]   JPEG stills at these seconds (default 0)
 //         clip[=SEC[,FROM]]      an MP4 (default: the whole film)
@@ -25,7 +25,7 @@ import { serve } from './serve.mjs';
 const FORMATS = { '1080p': [1920, 1080], '720p': [1280, 720], '4k': [3840, 2160], reel: [1080, 1920], feed: [1080, 1350], square: [1080, 1080], scope: [2048, 858] };
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
 { const k = args.indexOf('--final'); if (k >= 0) opt.final = args.splice(k, /^\d+$/.test(args[k + 1] ?? '') ? 2 : 1)[1] ?? '32'; }   // [final] --final [samples]: slow optical quality for still, shots and clip
-const FLAGS = new Set(['json']);                                                                    // [tools] flags that take no value
+const FLAGS = new Set(['json', 'silent']);                                                                    // [tools] flags that take no value
 for (let i = 0; i < args.length; i++) args[i].startsWith('--') ? (opt[args[i].slice(2)] = FLAGS.has(args[i].slice(2)) || args[++i]) : jobs.push(args[i]);   // [tools]
 const dir = jobs.shift();
 if (!dir) { console.error('usage: node capture.mjs <project folder> [still=0,3] [clip=8] [shots] [moods] [apart] [--size reel]'); process.exit(2); }
@@ -148,7 +148,7 @@ try {
     else if (kind === 'apart') for (const n of await run('Object.keys(__clay.look)')) { await run(`__clay.set('${n}', false)`); await still(`without-${n}`, 2); await run(`__clay.set('${n}', true)`); }
     else if (kind === 'clip' || kind === 'cuts') for (const cut of kind === 'cuts' ? (await run('__clay.cuts')).map((c, i) => ({ ...c, file: `cut-${i + 1}-${c.shot}` })) : [null]) {
       const [sec, from = 0] = cut ? [cut.seconds, cut.from] : (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
-      const n = await run(`(async () => { const b = await __clay.record({ ${sec ? `seconds: ${sec},` : ''} from: ${from}, width: ${W}, height: ${H} }); window.__mp4 = new Uint8Array(await b.arrayBuffer()); return __mp4.length; })()`);
+      const n = await run(`(async () => { const b = await __clay.record({ ${sec ? `seconds: ${sec},` : ''} from: ${from}, width: ${W}, height: ${H}${opt.silent ? ', sound: false' : ''} }); window.__mp4 = new Uint8Array(await b.arrayBuffer()); return __mp4.length; })()`);
       const f = cut ? path.join(out, `${tag}${cut.file}-${opt.size}.mp4`) : outFile && /\.mp4$/i.test(outFile) ? outFile : path.join(out, `${tag}clip-${opt.size}.mp4`), fd = fs.openSync(f, 'w');
       for (let i = 0; i < n; i += 3e6) fs.writeSync(fd, Buffer.from(await run(`(() => { const a = __mp4.subarray(${i}, ${i + 3e6}); let s = ''; for (let j = 0; j < a.length; j += 8192) s += String.fromCharCode(...a.subarray(j, j + 8192)); return btoa(s); })()`), 'base64'));
       fs.closeSync(fd);

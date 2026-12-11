@@ -182,7 +182,8 @@ For any video, send the user this picture (the image itself, not a path) before 
 ask for (a cut's order, length or angle, the mood, the hero's pose) and send it again. Render `--final` when they
 say go. Hands-off: render straight away.
 
-- **Clips for an editor:** `capture.mjs my-scene cuts --size reel --final 32` writes one MP4 per cut.
+- **Clips for an editor:** `capture.mjs my-scene cuts --size reel --final 32` writes one MP4 per cut. Add `--silent` when
+  the user will put their own music on it: the built-in sound is synthesized and reads as a placeholder next to a real track.
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
   quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
 - **Always, the scene itself:** `node <this skill>/scripts/bundle.mjs my-scene my-scene.html` packs it into one file that
