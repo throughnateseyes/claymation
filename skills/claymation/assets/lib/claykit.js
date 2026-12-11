@@ -580,6 +580,7 @@ export function addMood(name, spec = {}, base = 'dusk') {
   return (MOODS[name] = m);
 }
 
+export const SHAPES = { window: 0, wide: 16 / 9, phone: 9 / 16, square: 1, feed: 4 / 5 };   // what the live page can letterbox itself to
 export const FORMATS = { '1080p': [1920, 1080], '720p': [1280, 720], '4k': [3840, 2160], reel: [1080, 1920], feed: [1080, 1350], square: [1080, 1080], scope: [2048, 858] };
 
 // [performance] Quality tiers for the live page. high is the look as designed; lower tiers drop the costly extras first
@@ -726,12 +727,51 @@ export function createStage(canvas, settings = {}) {
   const shots = {}, reel = [], v = (a) => new THREE.Vector3(...a), jig = { pos: new THREE.Vector3(6, 5, 9), tgt: new THREE.Vector3() };
   let cam = { mode: 'shot', name: null, since: 0 };
   let shotLens = 0, shotBlur = 1;                                                     // [camera] a shot's own lens and blur, 0 and 1 = the stage's
+  let shape = (q.get('shape') ?? o.shape) in SHAPES ? (q.get('shape') ?? o.shape) : 'window';
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.45, minDistance: o.radius * 0.15, maxDistance: o.radius * 4 });
   controls.addEventListener('start', () => { cam = { mode: 'free' }; stage.onCamera?.('free'); });
+  /* [walk] walk through the set at puppet height: W A S D or the arrows, drag to look, or the on-screen pad. Solid things stop you. */
+  const walk = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, keys: new Set(), pad: [0, 0], solid: [], focus: 3, goal: 0, dirty: false, drag: null, ray: new THREE.Raycaster() };
+  const EYE = o.eye ?? 0.82, DOWN = new THREE.Vector3(0, -1, 0), wd = new THREE.Vector3(), wp = new THREE.Vector3(), WALK_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
+  const column = (x, z) => { walk.ray.set(wp.set(x, 60, z), DOWN); walk.ray.far = 200; const h = walk.ray.intersectObjects(walk.solid, false); if (!h.length) return null; const g = h[h.length - 1].point.y; return { g, clear: h.every((i) => i.point.y < g + 0.05 || i.point.y > g + EYE + 0.4) }; };
+  const floorAt = (x, y, z) => { walk.ray.set(wp.set(x, y, z), DOWN); walk.ray.far = 6; const h = walk.ray.intersectObjects(walk.solid, false)[0]; return h ? h.point.y : null; };
+  const blocked = (dx, dz, len) => { walk.ray.set(wp.set(walk.pos.x, walk.pos.y - EYE * 0.55, walk.pos.z), wd.set(dx, 0, dz).normalize()); walk.ray.far = len + 0.45; return walk.ray.intersectObjects(walk.solid, false).length > 0; };
+  const tryStep = (mx, mz) => {
+    if (!mx && !mz) return false;
+    if (blocked(mx, mz, Math.hypot(mx, mz))) return false;
+    const feet = walk.pos.y - EYE, g = floorAt(walk.pos.x + mx, walk.pos.y, walk.pos.z + mz);
+    if (g == null || g - feet > 0.32 || feet - g > 0.7) return false;                   // the edge of the set, too high a step, or a drop
+    walk.pos.x += mx; walk.pos.z += mz; walk.goal = g + EYE; return true;
+  };
+  function stepWalk(dt) {                                                               // once per screen frame; true when the view changed
+    const K = walk.keys, has = (a, b) => (K.has(a) || K.has(b) ? 1 : 0);
+    const f = has('w', 'arrowup') - has('s', 'arrowdown') - walk.pad[1], r = has('d', 'arrowright') - has('a', 'arrowleft') + walk.pad[0];
+    let moved = walk.dirty; walk.dirty = false;
+    if (f || r) {
+      const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw), sp = o.radius * 0.16 * (K.has('shift') ? 2.2 : 1) * dt / Math.max(1, Math.hypot(f, r));
+      const mx = (s * f - c * r) * sp, mz = (c * f + s * r) * sp;
+      if (tryStep(mx, mz) || tryStep(mx, 0) || tryStep(0, mz)) moved = true;            // slide along what is in the way
+    }
+    const dy = walk.goal - walk.pos.y; if (Math.abs(dy) > 1e-3) { walk.pos.y += dy * Math.min(1, dt * 10); moved = true; }
+    return moved;
+  }
+  const leaveWalk = () => { controls.enabled = true; walk.keys.clear(); walk.pad = [0, 0]; walk.drag = null; };
+  const onKey = (e) => { const k = e.key.toLowerCase(); if (cam.mode !== 'walk' || !WALK_KEYS.has(k) || e.ctrlKey || e.metaKey) return; if (e.type === 'keydown') walk.keys.add(k); else walk.keys.delete(k); if (k !== 'shift') e.preventDefault(); };
+  addEventListener('keydown', onKey); addEventListener('keyup', onKey);
+  canvas.addEventListener('pointerdown', (e) => { if (cam.mode !== 'walk') return; walk.drag = [e.clientX, e.clientY]; canvas.setPointerCapture?.(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (cam.mode !== 'walk' || !walk.drag) return; walk.yaw += (e.clientX - walk.drag[0]) * 0.0045; walk.pitch = Math.max(-1.1, Math.min(1.1, walk.pitch + (e.clientY - walk.drag[1]) * 0.0035)); walk.drag = [e.clientX, e.clientY]; walk.dirty = true; });
+  const dragEnd = () => { walk.drag = null; }; canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
   function setCamera(t) {
     shotLens = 0; shotBlur = 1;                                                       // [camera]
     if (cam.mode === 'free') { controls.update(); return; }
+    if (cam.mode === 'walk') {                                                        // [walk] a wider lens, a gentler blur, and focus on whatever is straight ahead
+      const cp = Math.cos(walk.pitch); wd.set(Math.sin(walk.yaw) * cp, Math.sin(walk.pitch), Math.cos(walk.yaw) * cp);
+      walk.ray.set(walk.pos, wd); walk.ray.far = 14; const hit = walk.ray.intersectObjects(walk.solid, false)[0];
+      walk.focus += (Math.max(0.9, Math.min(9, hit ? hit.distance : 6)) - walk.focus) * 0.3;
+      camera.position.copy(walk.pos); controls.target.copy(walk.pos).addScaledVector(wd, walk.focus); camera.lookAt(controls.target);
+      shotLens = o.walkLens ?? 52; shotBlur = 0.45; return;
+    }
     let s, k = 0;
     if (cam.mode === 'film' && reel.length) {
       let u = t % stage.duration;
@@ -765,7 +805,7 @@ export function createStage(canvas, settings = {}) {
     camera.aspect = a;
     camera.fov = a >= 1 ? o.lens : Math.atan(Math.tan(o.lens * Math.PI / 360) / Math.max(a, 0.62)) * 360 / Math.PI;
     camera.updateProjectionMatrix();
-    const d = camera.position.distanceTo(cam.mode === 'free' ? controls.target : stage.focusAt ?? controls.target);
+    const d = camera.position.distanceTo(cam.mode === 'free' || cam.mode === 'walk' ? controls.target : stage.focusAt ?? controls.target);
     bokeh.enabled = look.lens && o.focus > 0;
     bokeh.uniforms.focus.value = d; bokeh.uniforms.aspect.value = a;
     const wide = 1.78 / Math.min(1.78, Math.max(1, a));                                // blur follows the short side, so a Reel is as soft as a wide frame
@@ -790,7 +830,27 @@ export function createStage(canvas, settings = {}) {
     // [camera] also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping
     film(list) { reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
-    use(name) { if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
+    use(name) { leaveWalk(); if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
+    free() { leaveWalk(); cam = { mode: 'free' }; stage.onCamera?.('free'); },         // drag to orbit, from wherever the camera is now
+    // [walk] walk(at?): step into the set at puppet height. at: [x, z] to start somewhere particular; otherwise in front of what the camera was looking at.
+    walk(at) {
+      scene.updateMatrixWorld(true); walk.solid = [];
+      const gather = (ob) => { if (ob.userData.backdrop || ob.userData.table || !ob.visible) return; if (ob.isMesh && !ob.isInstancedMesh) walk.solid.push(ob); ob.children.forEach(gather); };   // the set only: not the desk, the room or the painted sky
+      gather(scene);
+      const tx = controls.target.x, tz = controls.target.z, a0 = Math.atan2(camera.position.x - tx, camera.position.z - tz);
+      let spot = null;
+      const tries = at ? [at] : [0.28, 0.4, 0.2, 0.52, 0.12, 0.64].flatMap((d) => [0, 0.5, -0.5, 1, -1].map((da) => [tx + Math.sin(a0 + da) * o.radius * d, tz + Math.cos(a0 + da) * o.radius * d]));
+      for (const [x, z] of tries) { const c = column(x, z); if (c && (c.clear || at)) { spot = [x, c.g, z]; break; } }
+      if (!spot) { const c = column(tx, tz); spot = [tx, c ? c.g : 0, tz]; }
+      walk.pos.set(spot[0], spot[1] + EYE, spot[2]); walk.goal = walk.pos.y; walk.pitch = 0; walk.focus = 3; walk.keys.clear(); walk.pad = [0, 0];
+      walk.yaw = Math.atan2(tx - spot[0], tz - spot[2]);                               // facing what the last camera was looking at
+      controls.enabled = false; cam = { mode: 'walk' }; stage.onCamera?.('walk'); stage.seek(stage.t);
+    },
+    get walking() { return cam.mode === 'walk'; },
+    pad(x, y) { walk.pad = [x, y]; },                                                  // an on-screen stick: x right, y back, each -1 to 1
+    // shape(name): the frame the page shows. 'window' fills the window; 'wide' 16:9, 'phone' 9:16, 'square' 1:1, 'feed' 4:5 letterbox it.
+    shape(name) { if (!(name in SHAPES)) throw new Error('claykit: no shape ' + name + '. Shapes: ' + Object.keys(SHAPES).join(', ')); shape = name; stage.fit(); stage.seek(stage.t); },
+    get shapeName() { return shape; },
     get hasFilm() { return reel.length > 0; },
     get cuts() { let t = 0; return reel.map((r) => { const c = { shot: r.shot, from: t, seconds: r.seconds }; t += r.seconds; return c; }); },   // the film as a list, for storyboards
     get moodName() { return moodTo; },
@@ -826,8 +886,9 @@ export function createStage(canvas, settings = {}) {
     },
     fit() {   // [performance] the tier caps the pixel ratio and the pixel count; adapt shrinks it further on a struggling machine
       const f = q.get('size'), s = f && (FORMATS[f] ?? f.split('x').map(Number)), dpr = Math.min(devicePixelRatio || 1, T.dpr);
-      const [w, h] = s || [innerWidth * dpr, innerHeight * dpr], k = Math.min(1, Math.sqrt(T.px / (w * h))) * adapt;
-      stage.size(w * k, h * k); if (s) canvas.style.objectFit = 'contain';
+      const A = SHAPES[shape], W0 = innerWidth * dpr, H0 = innerHeight * dpr;
+      const [w, h] = s || (A ? [Math.min(W0, H0 * A), Math.min(W0, H0 * A) / A] : [W0, H0]), k = Math.min(1, Math.sqrt(T.px / (w * h))) * adapt;
+      stage.size(w * k, h * k); canvas.style.objectFit = s || A ? 'contain' : ''; canvas.style.background = A && !s ? '#1d1722' : '';   // a chosen shape sits letterboxed on a dark surround
     },
     play() {
       stage.playing = true;
@@ -850,16 +911,18 @@ export function createStage(canvas, settings = {}) {
         if (!stage.playing || !seen || document.hidden) { last = now; drewAt = 0; return; }   // [performance] nobody is looking: hold this clay frame
         if (drewAt) watch(now - drewAt);
         drewAt = 0;
-        clock += Math.min(0.1, Math.max(0, now - last) / 1000); last = now;            // [performance] never backwards (headless Chrome can hand out older timestamps)
+        const dt = Math.min(0.1, Math.max(0, now - last) / 1000); clock += dt; last = now;   // [performance] never backwards (headless Chrome can hand out older timestamps)
+        const stepped = cam.mode === 'walk' && stepWalk(dt);                            // [walk]
         const n = Math.floor(clock * o.fps);
         if (!look.twos || n !== shown) { shown = n; stage.seek(clock); stage.onFrame?.(n); drewAt = now; }
         else if (cam.mode === 'free' && controls.update()) { draw(); drewAt = now; }   // a drag stays smooth while the puppets hold their pose
+        else if (stepped) { setCamera(clock); draw(); drewAt = now; }                  // [walk] so does a walk
       };
       raf = requestAnimationFrame(loop);
     },
     // [performance] Free the GPU memory (geometry, materials, render targets) and stop. For pages that swap scenes.
     dispose() {
-      stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); io.disconnect(); controls.dispose();
+      stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); io.disconnect(); controls.dispose();
       composer.passes.forEach((p) => p.dispose?.()); composer.dispose();
       scene.traverse((ob) => { ob.geometry?.dispose(); [ob.material].flat().forEach((m) => m?.dispose()); if (ob.isLight || ob.isInstancedMesh) ob.dispose(); });
       key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;

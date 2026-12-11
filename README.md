@@ -103,8 +103,8 @@ To spend less:
 People can wear knitted hats and scarves, throw, duck, lift and hold. Snow falls and settles on roofs. A small physics
 step works out throws, bounces and splats once, so they film the same every time. Before the final render you get a
 storyboard with three frames per cut, so you can see the action, not only the framing. As soon as the hero is built the
-agent opens the scene as a live page (cameras, time of day, drag to look around), and at the end you also get it as one
-HTML file that opens in any browser:
+agent opens the scene as a live page: switch cameras, drag to look around, walk inside the set at puppet height, pick a
+wide, phone or square frame, change the time of day. At the end you also get it as one HTML file that opens in any browser:
 
 ![storyboard](gallery/storyboard-action.jpg)
 

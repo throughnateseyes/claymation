@@ -122,8 +122,8 @@ node <this skill>/scripts/serve.mjs my-scene        # prints http://localhost:51
 ```
 
 If you can show a browser to the user (a preview or browser tool), open that address there; if not, give them the
-link. Tell them in one line that it is the real scene: they can switch cameras, change the time of day, drag to look
-around, and refresh to see your latest work. Use your app's own way of running a server if it has one. Hands-off: skip this.
+link. Tell them in one line that it is the real scene: they can switch cameras, walk inside it, pick a wide or phone
+frame, change the time of day, and refresh to see your latest work. Use your app's own way of running a server if it has one. Hands-off: skip this.
 
 ### 5. Fill the world, add life, set the shots
 
@@ -187,8 +187,8 @@ say go. Hands-off: render straight away.
   quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
 - **Always, the scene itself:** `node <this skill>/scripts/bundle.mjs my-scene my-scene.html` packs it into one file that
   opens in any browser (three.js still loads from the web). Hand it over with whatever else was asked, film included,
-  and say the live page from step 4 is still open. The page has cameras, time of day, "Take it apart" switches and
-  Save video. Press H to hide the controls.
+  and say the live page from step 4 is still open. The page has cameras, Walk inside, Drag to look, frame shape (wide,
+  phone, square), time of day, "Take it apart" switches and Save video in the shape on screen. Press H to hide the controls.
 - **To put it online:** copy the project folder, or that one file, to any static host.
 - **3D model:** `node <this skill>/scripts/capture.mjs my-scene glb` writes a .glb for Blender or a game engine (shape,
   colours and cameras; the clay finish stays in the kit).
@@ -215,4 +215,4 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 | `references/sound.md` | Adding ambience, cues or music |
 | `references/places.md` | A real city, landmark or address, or anything "to scale" |
 | `references/motion-and-film.md` | Characters, cameras, films, vertical video, physics |
-| `references/games-and-pages.md` | A game, a scroll story, a web page, a product shot |
+| `references/games-and-pages.md` | A game, a scroll story, a web page, a product shot; the live page's walk mode and frame shapes |

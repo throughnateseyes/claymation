@@ -23,6 +23,20 @@ The same scene can be a film, a page or a game. Keep `scene.js` and change what 
 - **Map or explainer:** a place scene with one shot per point and a button for each.
 - Respect `prefers-reduced-motion`: the kit turns off stepping, boil and flicker by itself.
 
+## The live page: walk inside, frame shapes
+
+The page every project gets (`index.html` plus `panel(stage)`) already has these; call them yourself in a page of your own.
+
+- **Walk inside.** `stage.walk()` puts the viewer on the set at puppet height (`settings.eye`, 0.82) with a wider lens
+  and focus on whatever is straight ahead. W A S D or the arrows move, drag looks, Shift runs, and the panel adds a
+  round pad for thumbs (`stage.pad(x, y)`). Solid models stop you and the edge of the set holds you in; scatters and
+  weather do not. `stage.walk([x, z])` starts somewhere particular. Leave walkable gaps of 0.8 between things at
+  street level if the scene is meant to be walked: an alley narrower than that is a wall.
+- **Drag to look.** `stage.free()` orbits from wherever the camera is.
+- **Frame shape.** `stage.shape('phone')` letterboxes the page to 9:16; also `wide` 16:9, `square`, `feed` 4:5 and
+  `window`. Shots use their `tall` framing in a tall shape, and Save video films the shape on screen. `?shape=phone`
+  or `settings.shape` sets it from the start.
+
 ## Working with other tools
 
 - **Video editors:** film each shot as its own clip (`clip=6 --shot name`), edit at 24 fps.

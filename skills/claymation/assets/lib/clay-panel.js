@@ -1,5 +1,5 @@
-// clay-panel.js: an optional control strip. Cameras, time of day, "take it apart" switches, and Save video.
-import { MOODS, FORMATS } from './claykit.js';
+// clay-panel.js: an optional control strip. Cameras (with Walk and Drag to look), frame shape, time of day, "take it apart" switches, Save video.
+import { MOODS, FORMATS, SHAPES } from './claykit.js';
 
 export const PARTS = [
   ['twos', '12 frames a second', 'Off: 60, smooth like a video game'],
@@ -21,7 +21,10 @@ const CSS = `.cp{position:fixed;left:16px;bottom:16px;z-index:5;max-width:min(70
 .cp-box{width:min(340px,100%);background:#fffaf3;border-radius:18px;padding:10px;margin-bottom:8px;box-shadow:0 8px 30px #35204a33;max-height:min(62vh,560px);overflow:auto}
 .cp-box label{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:10px;cursor:pointer}.cp-box label:hover{background:#35204a0d}
 .cp-box small{display:block;color:#6d6078;font-weight:400}.cp-box input{width:20px;height:20px;accent-color:#7a5cff;flex:none}
-.cp[hidden],.cp [hidden]{display:none!important}`;
+.cp-hint{display:inline-block;margin-bottom:8px;padding:8px 12px;border-radius:12px;background:#352a40e6;color:#fffaf3;font-weight:400}
+.cp-pad{position:fixed;right:20px;bottom:76px;z-index:5;width:112px;height:112px;border-radius:50%;background:#fffaf3aa;box-shadow:0 4px 14px #35204a33;touch-action:none;cursor:grab}
+.cp-pad i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#352a40;pointer-events:none}
+.cp[hidden],.cp [hidden],.cp-pad[hidden]{display:none!important}`;
 
 // options: save(blob, filename) replaces the browser download (false hides the button); extra(el) returns more buttons for the bar.
 export function panel(stage, { save, extra } = {}) {
@@ -49,15 +52,23 @@ export function panel(stage, { save, extra } = {}) {
     list.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t })));
     s.value = value; s.onchange = () => on(s.value); return s;
   };
-  const cams = pick('Camera', [...(stage.hasFilm ? [['film', 'Play the film']] : []), ...Object.keys(stage.shots).map((n) => [n, cap(n)]), ['free', 'Drag to look']],
-    stage.hasFilm ? 'film' : Object.keys(stage.shots)[0], (v) => { if (v !== 'free') stage.use(v); });
-  stage.onCamera = (n) => { cams.value = n; };
+  // Walk: a stick for thumbs (and mice), and a line that says how
+  const hint = el('div', { className: 'cp-hint', hidden: true, textContent: 'Walk with W A S D, the arrow keys or the round pad. Drag to look. Shift runs.' });
+  const knob = el('i'), padEl = el('div', { className: 'cp-pad', hidden: true }, knob); padEl.setAttribute('aria-label', 'Walk');
+  const stick = (e) => { const r = padEl.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / 40, y = (e.clientY - r.top - r.height / 2) / 40, n = Math.max(1, Math.hypot(x, y)); knob.style.transform = `translate(${x / n * 32}px,${y / n * 32}px)`; stage.pad(x / n, y / n); };
+  const rest = () => { knob.style.transform = ''; stage.pad(0, 0); };
+  padEl.onpointerdown = (e) => { padEl.setPointerCapture(e.pointerId); stick(e); }; padEl.onpointermove = (e) => { if (padEl.hasPointerCapture(e.pointerId)) stick(e); }; padEl.onpointerup = padEl.onpointercancel = rest;
+  const cams = pick('Camera', [...(stage.hasFilm ? [['film', 'Play the film']] : []), ...Object.keys(stage.shots).map((n) => [n, cap(n)]), ['free', 'Drag to look'], ['walk', 'Walk inside']],
+    stage.hasFilm ? 'film' : Object.keys(stage.shots)[0], (v) => { cams.blur(); if (v === 'walk') stage.walk(); else if (v === 'free') stage.free(); else stage.use(v); });
+  stage.onCamera = (n) => { cams.value = n; hint.hidden = padEl.hidden = n !== 'walk'; if (n !== 'walk') rest(); };
+  const NAMES = { window: 'Fit the window', wide: 'Wide 16:9', phone: 'Phone 9:16', square: 'Square 1:1', feed: 'Portrait 4:5' };
+  const frameAs = pick('Frame shape', Object.keys(SHAPES).map((n) => [n, NAMES[n] ?? cap(n)]), stage.shapeName, (v) => { frameAs.blur(); stage.shape(v); });
   const mood = pick('Time of day', Object.keys(MOODS).map((m) => [m, cap(m)]), stage.moodName, (v) => stage.mood(v));
 
   const rec = el('button', { type: 'button', textContent: 'Save video' });
   rec.onclick = async () => {
     rec.disabled = true;
-    const [width, height] = innerHeight > innerWidth ? FORMATS.reel : FORMATS['1080p'];
+    const [width, height] = FORMATS[{ wide: '1080p', phone: 'reel', square: 'square', feed: 'feed' }[stage.shapeName] ?? (innerHeight > innerWidth ? 'reel' : '1080p')];   // the video is the shape on screen
     try {
       const blob = await stage.record({ width, height, onProgress: (p) => { rec.textContent = `Filming ${Math.round(p * 100)}%`; } });
       if (save) await save(blob, 'clay-scene.mp4');
@@ -80,8 +91,8 @@ export function panel(stage, { save, extra } = {}) {
     } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
     glb.disabled = false;
   };
-  bar.append(apart, cams, mood, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
-  root.append(box, bar); document.body.append(root);
-  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) root.hidden = !root.hidden; });
+  bar.append(apart, cams, frameAs, mood, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
+  root.append(box, hint, bar); document.body.append(root, padEl);
+  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
   return root;
 }
