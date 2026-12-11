@@ -3,6 +3,10 @@
 An agent skill that builds any scene in clay. Give your agent a sentence or some photos and it sculpts a small
 stop-motion world on a desk: one you can look around, film, or turn into a game.
 
+![Two clay kids finish a snowman in a snowy square](gallery/christmas-snowman.gif)
+
+**[Walk around inside this scene](https://throughnateseyes.github.io/claymation/)** in your browser: switch cameras, pick "Walk inside", or change the time of day. Nothing to install.
+
 ![A clay island on a desk](gallery/tabletop.jpg)
 
 | | | | |
@@ -155,7 +159,8 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 
 ## The demo
 
-`node demo/build.mjs` rebuilds `demo/san-francisco.html`, a single file you can open in a browser.
+`node demo/build.mjs` rebuilds `demo/san-francisco.html`, a single file you can open in a browser. `docs/index.html` is the
+Christmas example packed the same way; it is what the live link above serves.
 
 ![Every prop in the kit](gallery/props.jpg)
 

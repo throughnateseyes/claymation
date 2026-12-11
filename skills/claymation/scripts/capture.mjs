@@ -5,6 +5,7 @@
 // Shots:  still[=SEC[,SEC...]]   JPEG stills at these seconds (default 0)
 //         clip[=SEC[,FROM]]      an MP4 (default: the whole film)
 //         cuts                   one MP4 per cut of the film: cut-1-<shot>-<size>.mp4, cut-2-...
+//         gif[=SEC[,FROM]]       a looping GIF, --width pixels wide (480), for a README or a message
 //         shots                  one still of every camera the scene names
 //         moods                  one still in every mood
 //         apart                  the same frame with each ingredient of the look switched off in turn
@@ -31,7 +32,7 @@ const dir = jobs.shift();
 if (!dir) { console.error('usage: node capture.mjs <project folder> [still=0,3] [clip=8] [shots] [moods] [apart] [--size reel]'); process.exit(2); }
 if (!jobs.length) jobs.push('still');
 const [W, H] = FORMATS[opt.size] ?? opt.size.split('x').map(Number);
-const outFile = /\.(mp4|jpe?g)$/i.test(opt.out ?? '') ? path.resolve(opt.out) : null;                        // --out film.mp4 names the file; anything else is a folder
+const outFile = /\.(mp4|gif|jpe?g)$/i.test(opt.out ?? '') ? path.resolve(opt.out) : null;                        // --out film.mp4 names the file; anything else is a folder
 const out = outFile ? path.dirname(outFile) : path.resolve(opt.out ?? path.join(dir, 'frames'));
 if (!jobs.every((j) => j.startsWith('check'))) fs.mkdirSync(out, { recursive: true });                      // [tools] check writes nothing
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -150,6 +151,13 @@ try {
       const [sec, from = 0] = cut ? [cut.seconds, cut.from] : (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
       const n = await run(`(async () => { const b = await __clay.record({ ${sec ? `seconds: ${sec},` : ''} from: ${from}, width: ${W}, height: ${H}${opt.silent ? ', sound: false' : ''} }); window.__mp4 = new Uint8Array(await b.arrayBuffer()); return __mp4.length; })()`);
       const f = cut ? path.join(out, `${tag}${cut.file}-${opt.size}.mp4`) : outFile && /\.mp4$/i.test(outFile) ? outFile : path.join(out, `${tag}clip-${opt.size}.mp4`), fd = fs.openSync(f, 'w');
+      for (let i = 0; i < n; i += 3e6) fs.writeSync(fd, Buffer.from(await run(`(() => { const a = __mp4.subarray(${i}, ${i + 3e6}); let s = ''; for (let j = 0; j < a.length; j += 8192) s += String.fromCharCode(...a.subarray(j, j + 8192)); return btoa(s); })()`), 'base64'));
+      fs.closeSync(fd);
+      console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');
+    } else if (kind === 'gif') {                                                                           // a looping GIF, for a README or a message
+      const [sec, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
+      const n = await run(`(async () => { const m = await import(new URL('lib/clay-gif.js', location.href).href), b = await m.gif(__clay, { ${sec ? `seconds: ${sec},` : ''} from: ${from}, width: ${+(opt.width ?? 480)}, dither: ${+(opt.dither ?? 1)} }); window.__mp4 = new Uint8Array(await b.arrayBuffer()); return __mp4.length; })()`);
+      const f = outFile && /\.gif$/i.test(outFile) ? outFile : path.join(out, `${tag}loop-${opt.size}.gif`), fd = fs.openSync(f, 'w');
       for (let i = 0; i < n; i += 3e6) fs.writeSync(fd, Buffer.from(await run(`(() => { const a = __mp4.subarray(${i}, ${i + 3e6}); let s = ''; for (let j = 0; j < a.length; j += 8192) s += String.fromCharCode(...a.subarray(j, j + 8192)); return btoa(s); })()`), 'base64'));
       fs.closeSync(fd);
       console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');

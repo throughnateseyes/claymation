@@ -171,10 +171,8 @@ export default function scene(stage) {
     roll.position.set(kE.position.x + Math.sin(1.2) * 0.55, 0.28, kE.position.z + Math.cos(1.2) * 0.55); roll.rotation.x = ex * 3.2;
   });
 
-  // ---- falling snow (the kit keeps it off the lens), sound, cameras
+  // ---- falling snow (the kit keeps it off the lens), cameras. No sound: the music goes on in the edit
   stage.add(snow({ x: [-12, 12], z: [-8.5, 8.5], n: 380, top: 7.5 }));
-  stage.sound.ambience('wind', { level: 0.3, amount: 0.25 });               // no music: the song goes on in the edit
-  [[5.7, 'whoosh'], [5 + landed.t, 'tap'], [7.5, 'whoosh'], [8.2, 'squish'], [11.2, 'squish'], [12.2, 'pop'], [13.75, 'tap']].forEach(([at, name]) => stage.sound.cue(at, name));
   stage.shot('tree', { ...frame(stage, [tree, star], { fill: 0.8, from: 'front', height: 'low' }), move: orbit(80, { ease: 'linear' }), seconds: 5 });
   stage.shot('fight', { ...frame(stage, [kA, kB], { fill: 0.9, from: 'front', height: 'eye' }), tall: overShoulder(stage, kB, kA, { side: 1, fill: 0.5 }).tall, move: pushIn(0.06), seconds: 5 });
   stage.shot('snowman', { ...frame(stage, [sm, kC, kD], { fill: 0.72, from: 'front-left', height: 'chest', tall: { fill: 0.94, aim: [0, -0.22] } }), move: dolly(0.06), seconds: 5 });

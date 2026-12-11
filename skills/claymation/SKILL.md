@@ -184,6 +184,8 @@ say go. Hands-off: render straight away.
 
 - **Clips for an editor:** `capture.mjs my-scene cuts --size reel --final 32` writes one MP4 per cut. Add `--silent` when
   the user will put their own music on it: the built-in sound is synthesized and reads as a placeholder next to a real track.
+- **A loop for a README or a message:** `capture.mjs my-scene gif=5,10 --size 1120x630 --width 560 --final 16` writes a
+  looping GIF (5 seconds from second 10), for places where video does not play by itself. About 1 MB a second at 560 wide.
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
   quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
 - **Always, the scene itself:** `node <this skill>/scripts/bundle.mjs my-scene my-scene.html` packs it into one file that

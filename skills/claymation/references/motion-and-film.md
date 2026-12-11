@@ -122,6 +122,7 @@ node capture.mjs my-scene clip=6 --shot close         # one camera
 node capture.mjs my-scene cuts --size reel --final 32 # one MP4 per cut of the film, for an editor
 node capture.mjs my-scene clip=5,10 --out snowman.mp4 # 5 seconds starting at second 10, to a named file
 node capture.mjs my-scene cuts --size reel --silent     # no sound track: for clips that get their own music in an edit
+node capture.mjs my-scene gif=5,10 --size 1120x630 --width 560 --final 16   # a looping GIF: 5 seconds from second 10
 node capture.mjs my-scene still=0,2.5 moods           # stills
 ```
 
