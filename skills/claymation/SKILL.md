@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome or Edge, and nothing else.
 metadata:
-  version: "0.3.1"
+  version: "0.4.0"
 ---
 
 # Claymation
@@ -111,8 +111,19 @@ Build the hero object and ground, set one shot, and photograph it before adding 
 node <this skill>/scripts/capture.mjs my-scene still --size 960x540
 ```
 
-Open the JPEG and look at it. Fix the hero's silhouette now; it is much slower later. `references/sculpting.md` has
+Open the JPEG and look at it. Fix the hero's silhouette now; it is much slower later. If the film will be tall, add
+`--size reel` from this first look on: a frame that works wide can be mostly floor when tall. `references/sculpting.md` has
 the lump recipes and the full kit list.
+
+**Then open it live, once.** Start the page in the background and leave it running:
+
+```
+node <this skill>/scripts/serve.mjs my-scene        # prints http://localhost:5180
+```
+
+If you can show a browser to the user (a preview or browser tool), open that address there; if not, give them the
+link. Tell them in one line that it is the real scene: they can switch cameras, change the time of day, drag to look
+around, and refresh to see your latest work. Use your app's own way of running a server if it has one. Hands-off: skip this.
 
 ### 5. Fill the world, add life, set the shots
 
@@ -126,11 +137,18 @@ and films.
 - **The table.** Unless the world should feel endless, end `scene()` with `tabletop(stage, { clutter: 0.6 })` from
   `lib/clay-table.js`: the set gets an edge, a real desk, a soft room and the shots `bts` and `desk-level`.
   A film that opens or ends on `bts` is what makes people believe it was made by hand. See `references/tabletop.md`.
+- **People who do things.** `person({ hat: 'bobble', scarf })` (knitted), then `throwAt`, `duck`, `lift`, `hold` and
+  `toss()`: see Acting in `references/props.md`. Snow, a snowman and gifts are props too.
+- **Physics.** Things that fall, bounce, roll or splat: `physics()` in `lib/clay-physics.js` works the motion out once
+  and plays it back, so it still films exactly. See Physics in `references/motion-and-film.md`.
+- **Nothing flush.** Two surfaces at the same depth flicker. Sink a part a third of a thumb into its neighbour or
+  stand it clearly proud: a scarf is a fat roll round the neck, never a band the size of the body.
 - **Sound (optional).** `stage.sound.ambience('rain')`, `stage.sound.music('sleepy')`, `stage.sound.cue(11.9, 'drip')`.
   It loops with the film and goes into the MP4. Names are in `references/sound.md`.
 
-`assets/examples/san-francisco.js` (a real city) and `night-market.js` (a night scene with a character who acts) are
-30 KB each: search them for a technique, do not read them whole, do not copy them.
+`assets/examples/san-francisco.js` (a real city), `night-market.js` (a night scene with a character who acts) and
+`christmas-square.js` (snow, people who throw, carry and build, physics, clips cut for vertical and wide) are
+20 to 30 KB each: search them for a technique, do not read them whole, do not copy them.
 
 ### 6. Judge it
 
@@ -144,7 +162,7 @@ Look at the sheet, not at a pile of stills. Ask, in this order:
 
 - Can a stranger name the subject in two seconds?
 - Does it look photographed and tabletop-small? If not, check the laws in order.
-- Is anything floating, sunk, clipped by the frame, or hiding the hero?
+- Is anything floating, sunk, clipped by the frame, poking through something else, or hiding the hero?
 - Is one area bare, or the same prop repeated in a visible grid?
 - Would the first frame make someone stop? It is the thumbnail.
 - With photos: does each photo's shot match its photo? Name the three biggest differences and fix the worst.
@@ -157,25 +175,28 @@ Do up to three rounds, worst problem first. `references/look.md` maps each sympt
 ### 7. Show the storyboard, then deliver
 
 ```
-node <this skill>/scripts/capture.mjs my-scene storyboard --size reel   # ONE labelled picture: the film cut by cut, plus the cut list
+node <this skill>/scripts/capture.mjs my-scene storyboard=3 --size reel   # ONE labelled picture: three frames per cut (start, middle, end), plus the cut list
 ```
 
 For any video, send the user this picture (the image itself, not a path) before the slow render. Change what they
 ask for (a cut's order, length or angle, the mood, the hero's pose) and send it again. Render `--final` when they
 say go. Hands-off: render straight away.
 
+- **Clips for an editor:** `capture.mjs my-scene cuts --size reel --final 32` writes one MP4 per cut.
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
   quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
-- **Interactive:** `node <this skill>/scripts/serve.mjs my-scene`, or put the folder on any static host. The page has
-  cameras, time of day, "Take it apart" switches and Save video. Press H to hide the controls.
-- **One file to share:** `node <this skill>/scripts/bundle.mjs my-scene scene.html`
+- **Always, the scene itself:** `node <this skill>/scripts/bundle.mjs my-scene my-scene.html` packs it into one file that
+  opens in any browser (three.js still loads from the web). Hand it over with whatever else was asked, film included,
+  and say the live page from step 4 is still open. The page has cameras, time of day, "Take it apart" switches and
+  Save video. Press H to hide the controls.
+- **To put it online:** copy the project folder, or that one file, to any static host.
 - **3D model:** `node <this skill>/scripts/capture.mjs my-scene glb` writes a .glb for Blender or a game engine (shape,
   colours and cameras; the clay finish stays in the kit).
 
 The page picks a quality level for the viewer's device (`?quality=low|medium|high|ultra` forces one); films and stills
 are always full quality.
 
-Then say what you built, what you simplified, anything you could not check, and whether the film has sound.
+Then say what you built, where the page is, what you simplified, anything you could not check, and whether the film has sound.
 
 ## One rule for code
 
@@ -186,12 +207,12 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 
 | File | When |
 |---|---|
-| `references/look.md` | The frame looks like plastic, flat, washed out or full-size |
+| `references/look.md` | The frame looks like plastic, flat, washed out or full-size; a mood of your own; knitted clothes, cotton snow |
 | `references/photos.md` | There are reference photos: reading them, colours, a shot per photo, comparing |
 | `references/props.md` | Always, before sculpting: the ready-made props and their options |
 | `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
 | `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |
 | `references/sound.md` | Adding ambience, cues or music |
 | `references/places.md` | A real city, landmark or address, or anything "to scale" |
-| `references/motion-and-film.md` | Characters, cameras, films, vertical video |
+| `references/motion-and-film.md` | Characters, cameras, films, vertical video, physics |
 | `references/games-and-pages.md` | A game, a scroll story, a web page, a product shot |

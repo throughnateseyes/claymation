@@ -98,7 +98,7 @@ function palette(meshes) {
 }
 
 export function tabletop(stage, opts = {}) {
-  const o = { surface: 'desk', base: 'board', backdrop: 'room', clutter: 0.5, lamp: true, seed: 3, size: null, yaw: null, paper: '#e9ddcc', ...opts };
+  const o = { surface: 'desk', base: 'board', backdrop: 'room', clutter: 0.5, lamp: opts.backdrop !== 'sky', seed: 3, size: null, yaw: null, paper: '#e9ddcc', ...opts };   // under a sky shell the arm lamp would hang in the sky of every low shot
   const S = stage.options, T = S.thumb, k = T / 18, R = S.radius, scene = stage.scene;      // k: scene units per millimetre
   const [baseMm, marginMm, round, baseTop, baseEdge, baseRough, baseMetal] = BASES[o.base] ?? BASES.board;
   const [wl, wd, planks, stains] = SURFACES[o.surface] ?? SURFACES.desk;
@@ -312,7 +312,7 @@ export function tabletop(stage, opts = {}) {
       add('room', new THREE.BoxGeometry(ww + 160, 30, 140), { uv: FLAT, at: [wx, wy0 - 60, wallZ + 70], color: '#c4bcae' });
       add('room', new THREE.BoxGeometry(420, wh + 300, 40), { uv: FLAT, at: [wx + keyX * (ww / 2 + 260), wy0 + wh / 2 + 80, wallZ + 60], color: '#a8927a' });   // a curtain
       // shelves with books, a jar and a plant on the other side
-      const sx = deskX - keyX * Math.max(HW * 0.9, 700), books = ['#7d4f4a', '#4f6b7d', '#c9a45a', '#6f7d4f', '#a8665a', '#3f4b5f', '#d8c6a5', '#8a5f7d'];
+      const sx = deskX - keyX * (o.backdrop === 'sky' ? HW * 1.3 + 700 : Math.max(HW * 0.9, 700)), books = ['#7d4f4a', '#4f6b7d', '#c9a45a', '#6f7d4f', '#a8665a', '#3f4b5f', '#d8c6a5', '#8a5f7d'];
       for (const sy of [520, 980]) {
         add('room', new THREE.BoxGeometry(900, 24, 220), { uv: WOOD, at: [sx, sy, wallZ + 110], color: '#a07850' });
         let x = sx - 420;
@@ -531,10 +531,11 @@ export function tabletop(stage, opts = {}) {
   /* each frame, after the mood is set: window sky, bulbs, and haze measured from the set, not the lens */
   const fog0 = scene.fog ? [scene.fog.near, scene.fog.far] : null, ref = new THREE.Vector3(cx, top, cz), cw = new THREE.Color();
   let last = '';
-  const prev = scene.onBeforeRender;
+  const prev = scene.onBeforeRender, look = new THREE.Vector3();
   scene.onBeforeRender = function (...a) {
     prev.apply(this, a);
     const cam = a[2], M = stage.M.night === undefined ? MOODS[stage.moodName] : stage.M;
+    if (skyShell) skyShell.visible = !(cam.position.distanceTo(ref) > R * 2.5 && cam.getWorldDirection(look).y < -0.3);   // the painted sky is for cameras on the set: far off and looking down (bts, the whole desk) it would read as a dome
     if (fog0) { const extra = Math.max(0, cam.position.distanceTo(ref) - R * 1.6); scene.fog.near = fog0[0] + extra; scene.fog.far = fog0[1] + extra; }
     mats.room.color.setScalar(1 - 0.62 * M.night); deskMesh.material.color.setScalar(1 - 0.4 * M.night);
     for (const [m, e] of envs) m.envMapIntensity = e * (M.amb ?? 1);

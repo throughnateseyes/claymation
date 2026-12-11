@@ -14,6 +14,7 @@ value, and never call `Math.random()` there. The film renders frames out of orde
 | `track(points, closed).at(u, obj)` | drive along a path, facing forwards. `u` goes 0 to 1 |
 | `smooth(a, b, t)` | 0 before `a`, 1 after `b`, eased between: use it to time story beats |
 | `bump(a, b, c, d, t)` | fades in from a to b and out from c to d |
+| `toss(obj, from, to, t, at, seconds, height)` | throws obj along an arc at time `at`; hidden before and after. People have `throwAt`, `duck`, `lift`, `hold`: see `props.md` |
 
 ## Making it feel like stop-motion
 
@@ -23,6 +24,30 @@ value, and never call `Math.random()` there. The film renders frames out of orde
 - **Stagger.** Give every copy a different `phase`.
 - **Replacement, not morphing.** Swap between two or three sculpts for mouths and flames (`visible = Math.floor(t * 6) % 2 === 0`).
 - **Let the set show.** A star on a string or a cotton-wool cloud is charming. Do not hide that it is handmade.
+
+## Physics: fall, bounce, roll, splat
+
+`lib/clay-physics.js` simulates balls once while the scene builds and plays the result back, so every frame is still a
+pure function of `t`. Use it for what is hard to time by hand: a ball that lands and rolls, things knocked over,
+crumbs that fly off a hit and stay where they fall. A throw that must arrive on a beat is still `toss()`.
+
+```js
+import { physics, lob, burst } from './lib/clay-physics.js';
+const flight = physics([{ obj: ball, r: 0.13, at: hand, v: lob(hand, target, 0.9), from: 0.7 }], { seconds: 5, bounce: 0.3, grip: 0.9 });
+const landed = flight.hits[0];                                   // { t, at, speed }: when and where it first hit
+const crumbs = physics(burst(9, landed.at, { from: landed.t, speed: 0.9, up: 1.9 }), { seconds: 5 });   // burst bodies stick where they land
+const bits = stage.add(scatter([{ ball: 0.05, color: '#f4f7ff', detail: 0.5 }], Array.from({ length: 9 }, () => ({ at: [0, 0.05, 0], scale: 1e-4 }))));
+stage.tick((t) => { const u = t % 5; flight.play(u); bits.place((it, i) => crumbs.at(i, u)); });
+stage.sound.cue(landed.t, 'tap');
+```
+
+- **Bodies:** `{ obj, r, at, v, from, bounce, stick, show }`. `from` is when it is let go; it is hidden before unless
+  `show: true`. `stick: true` stays where it first lands (snow, mud, jam). Everything is a ball of radius `r`.
+- **Options:** `seconds`, `floor` (a height or `(x, z) => height`), `bounce` 0 to 1, `grip` 0 to 1 (how soon rolling
+  stops; snow 0.9, a table 0.4), `gravity`, `blocks: [{ at, r }, { min, max }]` for balls and boxes in the way.
+- `lob(from, to, seconds)` is the throw that gets there in that time. `burst(n, at, { speed, up, push })` is a splat.
+- Loop it by playing `t % seconds`. Keep it under about 60 bodies: every pair is checked.
+- Balls do not pile on each other unless something holds them in; for a heap, place it by hand.
 
 ## Cameras
 
@@ -57,6 +82,11 @@ Moves go in `move` (one or a list); all are small by default, centred on the fra
 Every move takes `{ ease: 'soft' | 'linear' | 'in' | 'out' | 'snap' }`. Shots also take `lens` (degrees), `blur` (x the stage's), `roll` (degrees),
 and the old `pos`, `tgt`, `focus`, `to` (a straight slow move), `tall` still work.
 
+- **Tall frames.** `frame()` fits 16:9 and 9:16 separately. In 9:16 a group that is wider than it is tall lets itself fill
+  the width, and the camera tips down until the bottom of the frame lands on the set, not past its edge. When that is
+  still too small, give the tall version its own framing: `frame(stage, [a, b], { fill: 0.7, tall: { fill: 1.15, from: 'front-right', aim: [0, -0.25] } })`,
+  or borrow another shot's: `{ ...frame(...), tall: overShoulder(stage, a, b).tall }`. Two people facing each other
+  read best in 9:16 over one's shoulder. If the film will be tall, look at `sheet --size reel` as soon as the hero is built.
 - Most shots hold still. A move is slow and small: under 15% of the distance, under 30 degrees.
 - Cut on movement: into or out of a move, or as something in the frame moves. Wide 4 to 5 s, close 2 to 4, detail 2.
 - Never two high angles or two moves in a row. End on a move and cut back to the wide, so the film loops.
@@ -89,6 +119,8 @@ On a vertical video keep the subject out of the top 12% and bottom 20%, where th
 node capture.mjs my-scene clip --size reel            # the whole film
 node capture.mjs my-scene clip=8 --size square        # 8 seconds
 node capture.mjs my-scene clip=6 --shot close         # one camera
+node capture.mjs my-scene cuts --size reel --final 32 # one MP4 per cut of the film, for an editor
+node capture.mjs my-scene clip=5,10 --out snowman.mp4 # 5 seconds starting at second 10, to a named file
 node capture.mjs my-scene still=0,2.5 moods           # stills
 ```
 

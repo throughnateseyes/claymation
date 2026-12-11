@@ -280,7 +280,7 @@ export function mold(lumps, opts = {}) {
 const GLSL = /* glsl */`
 varying vec3 vClay, vAxis;
 varying float vWeld;
-uniform float uBump, uPrints, uColour, uFuzz, uWax, uThumb, uAmb;
+uniform float uBump, uPrints, uColour, uFuzz, uWax, uThumb, uAmb, uKnit;   // uKnit: 1 on knitted wool (hats, scarves, jumpers)
 float cHash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec3 cHash3(vec3 p){ return fract(sin(vec3(dot(p, vec3(127.1,311.7,74.7)), dot(p, vec3(269.5,183.3,246.1)), dot(p, vec3(113.5,271.9,124.6)))) * 43758.5453); }
 float cNoise(vec3 p){
@@ -303,7 +303,14 @@ vec2 cPress(vec3 p, float ridges){
 `;
 // [realism] The surface height, in thumbs/.6. ax: roll direction (0 if none), pr: cPress, px: pixel size.
 const HEIGHT = /* glsl */`
+vec2 cKnit(vec3 p){                                                                      // stockinette round the model's upright axis. x: height 0..1, y: the shade in the grooves
+  float r = max(length(p.xz), .05), cols = max(8., floor(6.2832 * r * 9. / 4. + .5) * 4.);
+  float u = atan(p.z, p.x) / 6.2832 * cols, v = p.y * 9., cu = abs(fract(u) - .5);
+  float st = .5 + .5 * sin((v + cu * 1.3) * 6.2832), rib = 1. - smoothstep(.3, .5, cu);
+  return vec2(st * .65 + rib * .35, 1. - rib * (.4 + .6 * st));
+}
 float cHeight(vec3 p, vec3 ax, vec2 pr, float px){
+  if (uKnit > .5) return cKnit(p).x*1.5*(1.-smoothstep(.03,.1,px)) + cNoise(p*90.)*.12*(1.-smoothstep(.005,.015,px)) - smoothstep(.4, 1., vWeld)*.5;   // stitches, a little yarn fuzz, never a thumb dent
   float h = cNoise(p*6.)*.5*(1.-smoothstep(.06,.2,px)) + cNoise(p*15.)*.22*(1.-smoothstep(.025,.08,px));
   h += cNoise(p*52.)*.085*(1.-smoothstep(.01,.03,px));                                 // the grain of the clay itself
   float al = length(ax); vec3 a = al > .1 ? ax / al : vec3(0., 1., 0.); float s = dot(p, a);
@@ -321,7 +328,7 @@ vec3 cPerturb(vec3 sp, vec3 sn, float h, float fd){
 }
 `;
 function compileClay(sh) {
-  Object.assign(sh.uniforms, { uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb });
+  Object.assign(sh.uniforms, { uKnit: this.userData.knit, uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb });
   // prints are measured in world units, so a thumbprint is the same size on a pebble and on a tower
   sh.vertexShader = GLSL + 'attribute vec3 clayAxis;\nattribute vec2 clayWeld;\n' + sh.vertexShader.replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
     vec3 cs = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)), co = vec3(0.);
@@ -337,11 +344,11 @@ function compileClay(sh) {
         cLump = 1. - morphTargetInfluences[2];                                 // "lumps" off shows the clean shape
       #endif
     #endif
-    float cDent = (cPress(vClay / uThumb, 0.).x * .025 * clayWeld.y * uPrints + smoothstep(.5, 1., clayWeld.x) * .025) * smoothstep(.01, .025, uBump);
+    float cDent = (cPress(vClay / uThumb, 0.).x * .025 * clayWeld.y * uPrints * (1. - uKnit) + smoothstep(.5, 1., clayWeld.x) * .025) * smoothstep(.01, .025, uBump);
     transformed -= objectNormal * cDent * cLump * uThumb * 3. / max(cs.x + cs.y + cs.z, 1e-4);`);
   sh.fragmentShader = GLSL + HEIGHT + sh.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
-      float ck = .6 / uThumb; vec3 cp = vClay*ck; float cpx = length(fwidth(cp)); vec2 cPr = cPress(vClay / uThumb, 1.);
+      float ck = .6 / uThumb; vec3 cp = vClay*ck; float cpx = length(fwidth(cp)); vec2 cPr = uKnit > .5 ? vec2(0.) : cPress(vClay / uThumb, 1.);
       diffuseColor.rgb *= 1. + (cNoise(vClay*ck*1.3) - .5) * .14 * uPrints;
       // [realism] soft or glazed clay (low bump) stays clean. Kneaded streaks and uneven pigment, darker in dents, a dark crease at seams, lint and dust from the table
       float cFine = (1. - smoothstep(.01, .03, cpx)) * smoothstep(.01, .025, uBump), cSpk = cNoise(cp*30. + 9.), cMask = cNoise(cp*.5 + 11.);
@@ -350,21 +357,35 @@ function compileClay(sh) {
       diffuseColor.rgb *= 1. - .3 * smoothstep(.45, 1., vWeld) * smoothstep(.01, .025, uBump);
       float cLint = (1. - smoothstep(0., .012, abs(cNoise(cp*4.) - .5))) * smoothstep(.84, .88, cMask) * .22 + smoothstep(.11, .08, cSpk) * smoothstep(.7, .76, cMask) * .18;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .83, .8), cLint * cFine * uFuzz);
+      if (uKnit > .5) diffuseColor.rgb *= 1. - .34 * cKnit(cp).y * (1. - smoothstep(.03, .1, cpx));   // shade in the grooves between stitches
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3,.59,.11))), diffuseColor.rgb, uColour);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = cPerturb(-vViewPosition, normal, cHeight(cp, vAxis, cPr, cpx) * uBump * uPrints / ck, faceDirection);`)
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       #ifdef USE_SHEEN
         material.sheenColor *= mix(diffuseColor.rgb, vec3(1.), .12);
-      #endif`)
+      #endif
+      if (uKnit > .5) {                                                                  // wool is matt: no glaze, a soft glow at grazing angles
+        material.roughness = max(material.roughness, .96);
+        #ifdef USE_CLEARCOAT
+          material.clearcoat = 0.;
+        #endif
+        #ifdef USE_SHEEN
+          material.sheenColor *= 2.2; material.sheenRoughness = .6;
+        #endif
+      }`)
     .replace('#include <opaque_fragment>', `
       float cRim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5);
-      outgoingLight += diffuseColor.rgb * cRim * (.35 + cNoise(vClay*ck*34.)) * .42 * uFuzz * uAmb;   // lint and fibres catching the light at the edge
+      outgoingLight += diffuseColor.rgb * cRim * (.35 + cNoise(vClay*ck*34.)) * .42 * uFuzz * uAmb * (1. + 1.6 * uKnit);   // lint and fibres catching the light at the edge
       outgoingLight += diffuseColor.rgb * diffuseColor.rgb * .07 * uWax * uAmb;                      // waxy scatter: shadows stay coloured
       #include <opaque_fragment>`);
 }
 // A lump of clay. Options: rough, sheen, coat, bump (print depth), glow (colour), glowBy ('night' | 'always'), glowI.
+// Named materials: mat: 'knit' (yarn, for hats, scarves and jumpers), 'cotton' (snow, cloud, fog), 'wet' (glazed), 'water'.
+const PRESETS = { knit: { knit: true, rough: 0.96, sheen: 0.6, coat: 0, bump: 0.06 }, cotton: { rough: 1, sheen: 0.9, bump: 0.008 }, wet: { rough: 0.3, coat: 0.6, bump: 0.006 }, water: { rough: 0.45, coat: 0.18 } };
+export const matOf = (m) => { if (typeof m !== 'string') return m ?? {}; if (!PRESETS[m]) throw new Error('claykit: no material ' + m + '. Materials: ' + Object.keys(PRESETS).join(', ')); return PRESETS[m]; };
 export function clay(hex = '#ffffff', o = {}) {
+  o = matOf(o);
   const id = hex + JSON.stringify(o);
   if (MATS.has(id)) return MATS.get(id);
   const c = new THREE.Color(hex);
@@ -373,7 +394,7 @@ export function clay(hex = '#ffffff', o = {}) {
     sheen: o.sheen ?? 0.3, sheenRoughness: 0.75, sheenColor: new THREE.Color('#fff'),
     clearcoat: o.coat ?? 0.04, clearcoatRoughness: 0.55, envMapIntensity: 0.25,
   });
-  m.userData.bump = { value: o.bump ?? 0.028 };
+  m.userData.bump = { value: o.bump ?? 0.028 }; m.userData.knit = { value: o.knit ? 1 : 0 };
   m.userData.sheen = m.sheen;
   if (o.glow) { m.emissive = new THREE.Color(o.glow); m.emissiveIntensity = 0; m.userData.glow = { by: o.glowBy ?? 'night', i: o.glowI ?? 2.2 }; GLOWS.add(m); }
   m.onBeforeCompile = compileClay;
@@ -389,7 +410,7 @@ const glowMat = (l) => clay(l.color ?? '#ffe3a3', { glow: l.glow === true ? '#ff
 // One hand-made object from a list of lumps. Lumps with `glow` light up at night.
 export function model(lumps, { mat = {}, ...opts } = {}) {
   const [solid, lit] = splitGlow(lumps), g = new THREE.Group();
-  if (solid.length) g.add(shade(new THREE.Mesh(mold(solid, opts), clay('#ffffff', { vc: true, ...mat }))));
+  if (solid.length) g.add(shade(new THREE.Mesh(mold(solid, opts), clay('#ffffff', { vc: true, ...matOf(mat) }))));
   for (const set of litSets(lit)) g.add(shade(new THREE.Mesh(mold(set.map((l) => ({ ...l, color: '#ffffff' })), opts), glowMat(set[0]))));
   return g;
 }
@@ -404,7 +425,7 @@ export function scatter(lumps, items, { mat = {}, ...opts } = {}) {
     if (tint) items.forEach((it, i) => im.setColorAt(i, c.set(it.color ?? '#ffffff')));
     g.add(im);
   };
-  if (solid.length) put(mold(solid, opts), clay('#ffffff', { vc: true, ...mat }), items.some((i) => i.color));
+  if (solid.length) put(mold(solid, opts), clay('#ffffff', { vc: true, ...matOf(mat) }), items.some((i) => i.color));
   for (const set of litSets(lit)) put(mold(set.map((l) => ({ ...l, color: '#ffffff' })), opts), glowMat(set[0]), false);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
   g.items = items;
@@ -436,6 +457,13 @@ export function hop(t, every = 1, height = 0.3, phase = 0) {          // anticip
 }
 export function squash(obj, k) { obj.scale.set(1 + k * 0.55, 1 - k, 1 + k * 0.55); }          // keeps the volume
 export function popIn(obj, t, at, len = 0.5) { const k = overshoot(lin(at, at + len, t)); obj.visible = k > 0; obj.scale.setScalar(Math.max(0.001, k)); }
+// toss(obj, from, to, t, at, seconds, height): fly obj along an arc starting at time `at`; hidden before and after.
+// Returns -1 before, 0..1 in flight, 2 after: use it to time the splat.
+export function toss(obj, from, to, t, at, seconds = 0.7, height = 0.6) {
+  const k = (t - at) / seconds; obj.visible = k >= 0 && k <= 1;
+  if (obj.visible) { obj.position.set(lerp(from[0], to[0], k), lerp(from[1], to[1], k) + 4 * height * k * (1 - k), lerp(from[2], to[2], k)); obj.rotation.x = k * 7; }
+  return k < 0 ? -1 : k > 1 ? 2 : k;
+}
 export function track(points, closed = false) {
   const c = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'centripetal'), tan = new THREE.Vector3();
   return {
@@ -527,7 +555,7 @@ export function land({ x: [x0, x1], z: [z0, z1], step = 0.15, height, color, see
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); g.setIndex(idx);
   let out = g;
   if (boil) out = sculpt(g, { wobble: boil, grain: 0.9, boil: 1, seed }); else { g.computeVertexNormals(); dentable(zeroAttrs(g)); }   // [realism]
-  return shade(new THREE.Mesh(out, clay('#ffffff', { vc: true, ...mat })));
+  return shade(new THREE.Mesh(out, clay('#ffffff', { vc: true, ...matOf(mat) })));
 }
 
 /* ---------- moods: sky, light and colour by time of day ---------- */
@@ -542,6 +570,15 @@ export const MOODS = {
   fog:     { top: '#b9c3d8', bot: '#eef0f4', haze: '#f6f5f3', sky: '#eef2ff', ground: '#dcd6dc', hemi: 1.0, key: '#fdf6ee', keyI: 2.2, az: -30, el: 48, fill: '#d5dcf5', fillI: 0.5, rim: '#ffffff', rimI: 0.6, night: 0.1, lift: '#3a3a58', amb: 0.95 },
 };
 for (const m of Object.values(MOODS)) for (const k of ['top', 'bot', 'haze', 'sky', 'ground', 'key', 'fill', 'rim', 'lift']) m[k] = C(m[k]);
+
+// addMood('bluehour', { top: '#27337c', night: 0.85 }, 'dusk'): a mood of your own, as changes to a built-in one.
+// Colours: top bot haze (sky), sky ground (bounce), key fill rim lift. Numbers: hemi keyI fillI rimI amb, az el (the key's direction), night (0 to 1: how lit the lamps are).
+export function addMood(name, spec = {}, base = 'dusk') {
+  if (!MOODS[base]) throw new Error('claykit: no mood ' + base + ' to start from. Moods: ' + Object.keys(MOODS).join(', '));
+  const m = { ...MOODS[base] };
+  for (const [k, v] of Object.entries(spec)) if (k !== 'from') m[k] = typeof v === 'string' ? C(v) : v;
+  return (MOODS[name] = m);
+}
 
 export const FORMATS = { '1080p': [1920, 1080], '720p': [1280, 720], '4k': [3840, 2160], reel: [1080, 1920], feed: [1080, 1350], square: [1080, 1080], scope: [2048, 858] };
 
@@ -583,6 +620,7 @@ export function createStage(canvas, settings = {}) {
   const o = { radius: 8, thumb: 0.6, lens: 28, mood: 'morning', sun: 0, haze: null, focus: 1, duration: 12, fps: 12, exposure: 0.78, ...settings };
   const q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   U.thumb.value = o.thumb;
+  if (o.mood && typeof o.mood === 'object') { addMood('custom', o.mood, o.mood.from ?? 'dusk'); o.mood = 'custom'; }   // settings.mood may be { from: 'dusk', top: '#27337c', ... }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = o.exposure;
   renderer.shadowMap.autoUpdate = false;                                             // [performance] shadows are redrawn on clay frames only (seek); a camera drag reuses them
@@ -736,14 +774,14 @@ export function createStage(canvas, settings = {}) {
   }
   const draw = () => { focusLens(); if (stage.final) stage.final(); else composer.render(); };   // [final] stage.final: the slow optical render from clay-final.js
 
-  const ticks = [], lamps = [];
+  const ticks = [], lates = [], lamps = [];
   const stage = {
     THREE, scene, camera, renderer, look, M, shots, t: 0, duration: o.duration, options: o, low, playing: false, focusAt: null,
     final: null, get rig() { return { composer, bokeh, key }; },                     // [final] what clay-final.js needs to drive the passes
     // still({ samples: 64, width?, height?, t?, type? }): a final-quality picture as a Blob. See clay-final.js.   [final]
     async still(opts) { return (await import('./clay-final.js')).still(stage, opts); },   // [final]
     // add(object, tick?): tick(t, object) runs once per clay frame. An object with its own .tick is animated automatically.
-    add(ob, tick) { scene.add(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); return ob; },
+    add(ob, tick) { scene.add(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); if (ob.late) lates.push((t) => ob.late(t, stage)); return ob; },   // ob.late(t, stage) runs once the camera is in place
     tick(fn) { ticks.push(fn); },
     // lamp({ at, color, power, reach, by }): a real light. Glowing lumps shine but do not light their neighbours; this does. At most about 6.
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
@@ -775,7 +813,7 @@ export function createStage(canvas, settings = {}) {
       stage.t = look.twos ? n / o.fps : t;
       for (const f of ticks) f(stage.t);
       renderer.shadowMap.needsUpdate = true;                                          // [performance] the puppets may have moved
-      setCamera(stage.t); applyMood(n); boilAll(n); draw();
+      setCamera(stage.t); for (const f of lates) f(stage.t); applyMood(n); boilAll(n); draw();
     },
     // [performance] Draw again without moving anything (a camera nudge, a benchmark).
     redraw() { draw(); },
@@ -824,7 +862,7 @@ export function createStage(canvas, settings = {}) {
       stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); io.disconnect(); controls.dispose();
       composer.passes.forEach((p) => p.dispose?.()); composer.dispose();
       scene.traverse((ob) => { ob.geometry?.dispose(); [ob.material].flat().forEach((m) => m?.dispose()); if (ob.isLight || ob.isInstancedMesh) ob.dispose(); });
-      key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0;
+      key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
     },
     // sound.ambience / cue / music / shot: sound laid out on film time (lib/clay-sound.js), made on first use       // [sound]
     get sound() { return this._sound ??= soundFor(stage, () => reel, () => cam); },                            // [sound]

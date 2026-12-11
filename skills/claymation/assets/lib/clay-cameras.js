@@ -24,6 +24,14 @@ export function setBox(stage) {
   if (b.isEmpty()) return new THREE.Box3(c.clone().subScalar(R), c.clone().addScalar(R));
   return b.intersect(new THREE.Box3(new THREE.Vector3(c.x - R, -R, c.z - R), new THREE.Vector3(c.x + R, c.y + R, c.z + R)));
 }
+// Everything on the set, ground included and unclipped: where a camera may look without seeing off the edge.
+export function landBox(stage) {
+  pose(stage);
+  const b = new THREE.Box3(), one = new THREE.Box3();
+  stage.scene.updateMatrixWorld(true);
+  stage.scene.traverse((ob) => { if ((ob.isMesh || ob.isInstancedMesh) && !ob.userData.backdrop && !ob.userData.table && ob.visible && !ob.isInstancedMesh) b.union(one.setFromObject(ob)); });
+  return b;
+}
 // Moving things are only in place once their ticks have run, so pose the world once before the first measurement.
 const pose = (stage) => { if (!stage.__posed) { stage.__posed = true; stage.seek(stage.t); } };
 export function boxOf(stage, s) {
@@ -47,13 +55,13 @@ const isIn = (ob, root) => { for (; ob; ob = ob.parent) if (ob === root) return 
 const vis = (ob) => { for (; ob; ob = ob.parent) if (!ob.visible) return false; return true; };
 
 // Distance along dir so every corner of the box fits inside fill of the frame (exact for a pinhole aimed at the centre).
-function fitDistance(box, c, dir, th, tv, fill) {
+function fitDistance(box, c, dir, th, tv, fill, fillV = fill) {
   const f = dir.clone().negate(), right = new THREE.Vector3().crossVectors(f, UP).normalize(), up = new THREE.Vector3().crossVectors(right, f);
   let d = 0;
   for (let i = 0; i < 8; i++) {
     const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
     const z = p.dot(dir);
-    d = Math.max(d, z + Math.abs(p.dot(right)) / (th * fill), z + Math.abs(p.dot(up)) / (tv * fill));
+    d = Math.max(d, z + Math.abs(p.dot(right)) / (th * fill), z + Math.abs(p.dot(up)) / (tv * fillV));
   }
   return { d, up };
 }
@@ -71,27 +79,36 @@ function blocked(stage, box, from, to, own) {
 //   height  a name in HEIGHTS or degrees above the subject's centre. The camera never goes under the subject's base.
 //   aim     shift the subject on screen, [right, up] in half-frames. Tall frames lift it 0.06 to clear the caption strip.
 //   clear   look for a nearby angle when something stands between the camera and the subject
+//   tall    the 9:16 version's own { fill, from, height, turn, aim, ground }. By default a tall frame lets a wide subject
+//           fill more of the width (it would be tiny otherwise) and tips down until the bottom of the frame lands on
+//           the set, not past its edge; ground: false keeps the angle.
 //   extra   anything else (move, seconds, lens, blur, roll, to) is copied onto the spec
 export function frame(stage, subject, o = {}) {
-  const { fill = 0.6, from = 'front-left', height = 'eye', turn = 0, aim = [0, 0], focus, clear = true, floor, ...extra } = o;
+  const { fill = 0.6, from = 'front-left', height = 'eye', turn = 0, aim = [0, 0], focus, clear = true, floor, tall = {}, ...extra } = o;
   const box = boxOf(stage, subject), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const far = (stage.options.haze?.[0] ?? stage.options.radius * 3) * 1.15;   // past the haze everything is washed out: crop instead
   const lens = extra.lens ?? stage.options.lens, base = floor ?? box.min.y + size.y * 0.04;
   const az0 = (SIDES[from] ?? from) + turn, el0 = HEIGHTS[height] ?? height;
+  const tFrom = tall.from ?? from, tH = tall.height ?? height, azT = (SIDES[tFrom] ?? tFrom) + (tall.turn ?? turn), elT = HEIGHTS[tH] ?? tH, aimT = tall.aim ?? aim;
+  const L0 = landBox(stage), onSet = !L0.isEmpty() && box.min.x >= L0.min.x && box.max.x <= L0.max.x && box.min.z >= L0.min.z && box.max.z <= L0.max.z && size.x * size.z < 0.4 * (L0.max.x - L0.min.x) * (L0.max.z - L0.min.z);   // a subject standing on the set, not the set itself
+  const fillTW = tall.fill ?? (onSet ? Math.min(0.96, fill * 1.4) : fill), fillTV = tall.fill ?? fill, land = tall.ground === false || !onSet ? null : L0;
   const tries = clear ? [[0, 0], [0, 10], [20, 0], [-20, 0], [0, 22], [35, 8], [-35, 8], [0, 40]] : [[0, 0]];
   const own = subject?.isObject3D ? [subject] : Array.isArray(subject) && subject[0]?.isObject3D ? subject : null;   // an object is ignored by its own rays, a box by what is inside it
   let best;
   for (const [da, de] of tries) {
-    const az = (az0 + da) * D2R, el = Math.min(88, el0 + de) * D2R;
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    const make = (aspect, lift) => {
-      const [th, tv] = tans(lens, aspect), fit = fitDistance(box, c, dir, th, tv, fill), d = Math.min(fit.d, far), up = fit.up;
+    const dirOf = (azD, elD) => { const az = azD * D2R, el = Math.min(88, elD) * D2R; return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)); };
+    const make = (dir, aspect, lift, fw, fv, am) => {
+      const [th, tv] = tans(lens, aspect), fit = fitDistance(box, c, dir, th, tv, fw, fv), d = Math.min(fit.d, far), up = fit.up;
       const right = new THREE.Vector3().crossVectors(dir.clone().negate(), UP).normalize();
-      const tgt = c.clone().addScaledVector(right, -aim[0] * th * d).addScaledVector(up, -(aim[1] + lift) * tv * d);
+      const tgt = c.clone().addScaledVector(right, -am[0] * th * d).addScaledVector(up, -(am[1] + lift) * tv * d);
       const pos = c.clone().addScaledVector(dir, d); pos.y = Math.max(pos.y, base);
-      return { pos, tgt };
+      const low = tgt.clone().sub(pos).normalize().addScaledVector(up, -tv), k = low.y < -1e-3 ? (base - pos.y) / low.y : Infinity;   // where the bottom edge of the frame meets the ground
+      return { pos, tgt, lands: [pos.x + low.x * k, pos.z + low.z * k] };
     };
-    const w = make(16 / 9, 0), t = make(9 / 16, 0.06);
+    const dir = dirOf(az0 + da, el0 + de), w = make(dir, 16 / 9, 0, fill, fill, aim);
+    let t = make(dirOf(azT + da, elT + de), 9 / 16, 0.06, fillTW, fillTV, aimT);
+    const off = (m) => land && !(m.lands[0] > land.min.x && m.lands[0] < land.max.x && m.lands[1] > land.min.z && m.lands[1] < land.max.z);
+    for (let up = 6; up <= 24 && off(t); up += 6) t = make(dirOf(azT + da, elT + de + up), 9 / 16, 0.06, fillTW, fillTV, aimT);   // a tall frame sees further down: tip until it lands on the set
     const depth = Math.abs(size.x * dir.x) + Math.abs(size.y * dir.y) + Math.abs(size.z * dir.z);
     const fp = focus ? pointOf(stage, focus) : c.clone().addScaledVector(dir, Math.min(depth * 0.2, w.pos.distanceTo(c) * 0.1));   // the near face, where the eye lands
     if (!clear) { best = { w, t, fp }; break; }

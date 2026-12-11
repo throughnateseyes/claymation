@@ -42,7 +42,7 @@ looks by day, so dark glass uses a dark `color`).
 | `grain` | how tight the lumps are. Default 1.9 / radius. Raise to 4 or 5 on small things so they do not just tilt |
 | `boil` | 0 for sets, 0.2 for buildings, 0.3 to 0.7 for living things |
 | `seed` | change it so two similar objects differ |
-| `mat` | clay options: `rough`, `sheen`, `coat`, `bump`. Water: `{ rough: 0.45, coat: 0.18 }`. Wet or glazed: `{ rough: 0.3, coat: 0.6, bump: 0.006 }` (the low `bump` stops it sparkling). Cotton or fog: `{ rough: 1, sheen: 0.9, bump: 0.008 }` |
+| `mat` | what it is made of, when not plain clay. A name: `'knit'` (yarn: hats, scarves, jumpers), `'cotton'` (snow, cloud, fog), `'wet'` (glazed), `'water'`. Or your own: `{ rough, sheen, coat, bump }`. A low `bump` (under 0.01) stops wet things sparkling |
 
 If an object has separate thin parts and a big wobble, the parts tear apart. Lower `wobble`.
 

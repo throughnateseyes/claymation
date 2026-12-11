@@ -98,6 +98,16 @@ To spend less:
 - "A one-screen clay fishing game for my phone."
 - "Same scene, but pull back at the end to show the desk it was made on, and add rain sounds."
 
+## Things that act, and things that fall
+
+People can wear knitted hats and scarves, throw, duck, lift and hold. Snow falls and settles on roofs. A small physics
+step works out throws, bounces and splats once, so they film the same every time. Before the final render you get a
+storyboard with three frames per cut, so you can see the action, not only the framing. As soon as the hero is built the
+agent opens the scene as a live page (cameras, time of day, drag to look around), and at the end you also get it as one
+HTML file that opens in any browser:
+
+![storyboard](gallery/storyboard-action.jpg)
+
 ## From photos
 
 Hand over photos of a real place and the agent rebuilds it by hand in clay: it reads the layout, the colours and the

@@ -19,9 +19,9 @@ Scale comes from `thumb`: one thumbprint is about 18 mm, so `thumb: 0.5` makes 1
 |---|---|---|
 | `surface` | `'desk'` | `desk` oiled oak, 3 planks; `bench` worn beech with stains; `kitchen` pale pine, 6 planks |
 | `base` | `'board'` | `board` 12 mm plywood, layered edge; `mat` green cutting mat, 10 mm grid (strongest scale cue); `cake` round foil cake board; `card` 2.5 mm kraft card |
-| `backdrop` | `'room'` | `room` wall, window showing the mood's sky, shelves, string lights; `sweep` curved paper under and behind the set; `sky` the room, plus a painted sky shell behind the set for shots that look up; `none` keeps the sky and drops the room |
+| `backdrop` | `'room'` | `room` wall, window showing the mood's sky, shelves, string lights; `sweep` curved paper under and behind the set; `sky` the room, plus a painted sky behind the set for shots that look up or along the ground (it steps aside for `bts` and any other camera that looks down on the whole desk); `none` keeps the sky and drops the room |
 | `clutter` | `0.5` | 0 none. 0.3 a clay block, a tool, crumbs. 0.6 adds tape, mug, knife, ruler, sketch. 1 adds wire, phone on a tripod, jar |
-| `lamp` | `true` | an arm lamp; at night or dusk it is the warm light on the set |
+| `lamp` | `true` (`false` with `sky`) | an arm lamp; at night or dusk it is the warm light on the set. Under a `sky` backdrop it would hang in the sky of every low shot, so it is off unless you ask |
 | `paper` | `'#e9ddcc'` | sweep colour |
 | `size` | fits the clay | `[w, d]` of the clay area in scene units, if the fit cuts something off |
 | `yaw` | from the shots | quarter turns of the table; front faces where the scene's own cameras stand |

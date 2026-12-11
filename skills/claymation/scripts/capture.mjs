@@ -1,14 +1,16 @@
 // Photograph or film a clay scene in headless Chrome. Needs only Node 22+ and Chrome or Edge: no packages, no ffmpeg.
 //
-//   node capture.mjs <project folder> [shots ...] [--size 1080p] [--out <folder>] [--mood golden] [--shot name] [--set twos=0] [--name prefix]
+//   node capture.mjs <project folder> [shots ...] [--size 1080p] [--out <folder or file.mp4/.jpg>] [--mood golden] [--shot name] [--set twos=0] [--name prefix]
 //
 // Shots:  still[=SEC[,SEC...]]   JPEG stills at these seconds (default 0)
 //         clip[=SEC[,FROM]]      an MP4 (default: the whole film)
+//         cuts                   one MP4 per cut of the film: cut-1-<shot>-<size>.mp4, cut-2-...
 //         shots                  one still of every camera the scene names
 //         moods                  one still in every mood
 //         apart                  the same frame with each ingredient of the look switched off in turn
 //         sheet[=N]              ONE labelled JPEG: every shot plus N moments of the film (default 4), ~1600 px, cheap to look at   // [tools]
-//         storyboard             ONE labelled JPEG: the film cut by cut, in order (the middle of each cut), and the cut list as text
+//         storyboard[=N]         ONE labelled JPEG: the film cut by cut, in order, and the cut list as text. N frames per cut (default 1, the middle;
+//                                3 shows the start, middle and end, so the action reads)
 //         check[=N]              the same frames, numbers and page errors only, no pictures                                         // [tools]
 //         glb[=SEC]              the set as a 3D model (.glb) at that second; --glb '{"instances":"expand"}' passes options       // [tools]
 // --json prints the numbers, saved files and errors as one line of JSON instead.                                                // [tools]
@@ -29,7 +31,8 @@ const dir = jobs.shift();
 if (!dir) { console.error('usage: node capture.mjs <project folder> [still=0,3] [clip=8] [shots] [moods] [apart] [--size reel]'); process.exit(2); }
 if (!jobs.length) jobs.push('still');
 const [W, H] = FORMATS[opt.size] ?? opt.size.split('x').map(Number);
-const out = path.resolve(opt.out ?? path.join(dir, 'frames'));
+const outFile = /\.(mp4|jpe?g)$/i.test(opt.out ?? '') ? path.resolve(opt.out) : null;                        // --out film.mp4 names the file; anything else is a folder
+const out = outFile ? path.dirname(outFile) : path.resolve(opt.out ?? path.join(dir, 'frames'));
 if (!jobs.every((j) => j.startsWith('check'))) fs.mkdirSync(out, { recursive: true });                      // [tools] check writes nothing
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && fs.existsSync(p));
@@ -87,20 +90,22 @@ try {
   const nums = await run('__clay.measure()'); Object.assign(report, { buildMs: await run('__clay.buildMs') }, nums);   // [tools] kept for --json
   console.log('built in', report.buildMs, 'ms', JSON.stringify(nums));
   const tag = opt.name ? opt.name + '-' : opt.shot ? opt.shot + '-' : '';   // --shot hero writes hero-still-0.jpg, so stills of different shots do not overwrite each other
+  let stills = 0;
   const still = async (name, t) => {
-    const b = await run(`(__clay.seek(${t}), __clay.renderer.domElement.toDataURL('image/jpeg', 0.92))`), f = path.join(out, tag + name + '.jpg');
+    const b = await run(`(__clay.seek(${t}), __clay.renderer.domElement.toDataURL('image/jpeg', 0.92))`), f = outFile && /\.jpe?g$/i.test(outFile) && !stills++ ? outFile : path.join(out, tag + name + '.jpg');
     fs.writeFileSync(f, Buffer.from(b.split(',')[1], 'base64')); console.log('saved', f);
   };
   const home = `__clay.use(${opt.shot ? `'${opt.shot}'` : "__clay.hasFilm ? 'film' : Object.keys(__clay.shots)[0]"})`, startMood = await run('__clay.moodName');   // each job starts from the opening camera and mood
   /* [tools] sheet and check: every named shot at 2 s, then N moments of the film, in one grid about 1600 px on the long side */
-  const sheet = async (draw, moments, board) => {
+  const sheet = async (draw, moments, board, per = 1) => {
     const names = await run('Object.keys(__clay.shots)'), film = await run('__clay.hasFilm'), dur = await run('__clay.duration');
     const cam = film ? 'film' : opt.shot ?? names[0], F = names.map((n) => ({ label: n, cam: n, t: 2 }));
     const cuts = board && film ? await run('__clay.cuts') : null, sec = (x) => Math.round(x * 10) / 10;
-    if (cuts) { F.length = 0; cuts.forEach((c, i) => { F.push({ label: `${i + 1}  ${c.shot}  ${sec(c.from)}-${sec(c.from + c.seconds)}s`, cam: 'film', t: sec(c.from + c.seconds / 2) }); console.log('cut', i + 1, c.shot, `${sec(c.from)}-${sec(c.from + c.seconds)}s`); }); }
+    if (cuts) { F.length = 0; cuts.forEach((c, i) => { for (let k = 0; k < per; k++) { const t = sec(c.from + c.seconds * (per === 1 ? 0.5 : 0.12 + 0.76 * k / (per - 1))); F.push({ label: k ? `${t}s` : `${i + 1}  ${c.shot}  ${sec(c.from)}-${sec(c.from + c.seconds)}s`, cam: 'film', t }); } console.log('cut', i + 1, c.shot, `${sec(c.from)}-${sec(c.from + c.seconds)}s`); }); }
     else for (let k = 0; k < moments; k++) { const t = Math.round(dur * (k + 0.5) / moments * 10) / 10; F.push({ label: `${film ? 'film' : cam} ${t}s`, cam, t }); }
     let L = { cw: 0 };
-    for (let cols = 1, gap = 6; cols <= F.length; cols++) {                       // the column count that gives the biggest cells, within 1600 px and 1.15 MP (what an image reader keeps anyway)
+    for (let cols = 1, gap = 6; cols <= F.length; cols++) {
+      if (cuts && per > 1 && cols % per) continue;                              // each cut keeps its frames side by side                       // the column count that gives the biggest cells, within 1600 px and 1.15 MP (what an image reader keeps anyway)
       const rows = Math.ceil(F.length / cols), c0 = Math.min((1600 - (cols + 1) * gap) / cols, (1600 - (rows + 1) * gap) / rows * W / H);
       const cw = Math.floor(c0 * Math.min(1, Math.sqrt(1.15e6 / (cols * rows * c0 * c0 * H / W))));
       if (cw > L.cw) L = { cols, rows, gap, cw, ch: Math.round(cw * H / W) };
@@ -124,7 +129,7 @@ try {
     })()`);
     await run(home);
     if (!draw) { report.check = r.nums; r.nums.forEach((m) => console.log('check', JSON.stringify(m))); return; }
-    const f = path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
   };
   const glb = async (t) => {                                                     // [tools] the set as a 3D model, through lib/clay-export.js
@@ -141,15 +146,15 @@ try {
     else if (kind === 'shots') for (const n of await run('Object.keys(__clay.shots)')) { await run(`(__clay.seek(2), __clay.use('${n}'))`); await still(`shot-${n}`, 2); await run(home); }
     else if (kind === 'moods') for (const n of ['dawn', 'morning', 'noon', 'golden', 'dusk', 'night', 'fog']) { await run(`__clay.mood('${n}', true)`); await still(`mood-${n}`, 2); await run(`__clay.mood('${startMood}', true)`); }
     else if (kind === 'apart') for (const n of await run('Object.keys(__clay.look)')) { await run(`__clay.set('${n}', false)`); await still(`without-${n}`, 2); await run(`__clay.set('${n}', true)`); }
-    else if (kind === 'clip') {
-      const [sec, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
+    else if (kind === 'clip' || kind === 'cuts') for (const cut of kind === 'cuts' ? (await run('__clay.cuts')).map((c, i) => ({ ...c, file: `cut-${i + 1}-${c.shot}` })) : [null]) {
+      const [sec, from = 0] = cut ? [cut.seconds, cut.from] : (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
       const n = await run(`(async () => { const b = await __clay.record({ ${sec ? `seconds: ${sec},` : ''} from: ${from}, width: ${W}, height: ${H} }); window.__mp4 = new Uint8Array(await b.arrayBuffer()); return __mp4.length; })()`);
-      const f = path.join(out, `${tag}clip-${opt.size}.mp4`), fd = fs.openSync(f, 'w');
+      const f = cut ? path.join(out, `${tag}${cut.file}-${opt.size}.mp4`) : outFile && /\.mp4$/i.test(outFile) ? outFile : path.join(out, `${tag}clip-${opt.size}.mp4`), fd = fs.openSync(f, 'w');
       for (let i = 0; i < n; i += 3e6) fs.writeSync(fd, Buffer.from(await run(`(() => { const a = __mp4.subarray(${i}, ${i + 3e6}); let s = ''; for (let j = 0; j < a.length; j += 8192) s += String.fromCharCode(...a.subarray(j, j + 8192)); return btoa(s); })()`), 'base64'));
       fs.closeSync(fd);
       console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');
     } else if (kind === 'sheet' || kind === 'check') await sheet(kind === 'sheet', Number(v ?? 4));
-    else if (kind === 'storyboard') await sheet(true, 4, true);   // [tools]
+    else if (kind === 'storyboard') await sheet(true, 4, true, Math.max(1, Math.min(5, Number(v ?? 1) | 0)));   // [tools]
     else if (kind === 'glb') await glb(Number(v ?? 0));                                                    // [tools]
     else throw new Error('unknown shot ' + job);
   }

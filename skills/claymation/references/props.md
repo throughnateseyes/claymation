@@ -5,7 +5,7 @@ too. Read this page, not the source. Picture of every prop: `assets/gallery/prop
 from: `assets/starters/` (`city-block`, `room`, `market-street`, `landscape`); copy one over `scene.js` and edit it.
 
 ```js
-import { usePalette, put, crowd, spread, make, move, tone, tree, house, person, cat } from './lib/clay-props.js';
+import { usePalette, put, crowd, spread, make, move, tone, tree, house, person, cat, snow } from './lib/clay-props.js';
 const P = usePalette({ leaf: '#3fae7d', roof: '#d8503c' });          // once, at the top: every prop's default colours
 put(stage, house({ kind: 'cottage', shutters: P.leaf }), [-3, 0, -1], 0.3);         // static prop: lumps -> model, placed
 stage.add(crowd((seed) => tree({ kind: 'pine', seed }), spread({ n: 30, x: [-8, 8], z: [-6, -3] }), { sway: 0.03 }));
@@ -62,7 +62,7 @@ In a `crowd` they cost about 60%.
 | `puddle` | wet oval with lamp-colour glints | `w`, `d`, `glints` (a list of colours) | 1 k |
 | `bowl` / `cup` / `bread` / `fruit` | food: bowl 0.44 across, mug 0.25 tall | bowl `fill` noodles, rice, soup; cup `kind` mug, tea; bread `kind` loaf, bun, baguette; fruit `kind` apple, orange, pear, banana, grapes | 0.5 to 3 k |
 | `figure` | far-away person for crowds, 1 tall | `top`, `skin`, `hair`, `umbrella` colour | 3 to 7 k |
-| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, cap, curly, none; `top`, `bottom`, `skin`, `hair`, `umbrella`, `path` | 12 k (16) |
+| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, cap, curly, none; `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted (`knit: false` for clay) | 12 k (16 to 18) |
 | `cat` | living: cat, 0.7 long | `pose` sit, stand, walk, sleep; `fur`, `belly`, `stripes` (or null) | 12 k (13) |
 | `dog` | living: dog, 0.8 long | `pose` stand, sit, walk, wag, sleep; `fur`, `ears`, `patch` | 10 k (13) |
 | `bird` | living: small bird | `pose` perch (hops, pecks), fly (flaps; give `path` with y) | 5 k (9) |
@@ -71,8 +71,40 @@ In a `crowd` they cost about 60%.
 | `van` | living: van 2.1 long or bus 3.2 | `kind` van, bus; `color`, `stripe` | 8 to 9 k (7) |
 | `bike` | living: fat-tyred bike, leans when parked | `color`, `basket` | 7 k (3) |
 | `boat` | living: boat that rocks; root at the waterline | `kind` row, sail; `color`, `sail` | 4 k (1) |
-| `rain` | living: falling drops (one draw). Drops near the lens look huge: keep them out of the strip in front of the camera with `avoid`, or shrink them | `x`, `z` (ranges), `n`, `top`, `low` (the height drops stop at: a number or `(x, z) =>`), `avoid` (`(x, z) =>` true where none should fall), `color`, `size` (1; 0.6 for fine rain) | 0.3 k each |
+| `rain` | living: falling drops (one draw). No drop comes within `near` of the lens | `x`, `z` (ranges), `n`, `top`, `low` (the height drops stop at: a number or `(x, z) =>`), `avoid` (`(x, z) =>` true where none should fall), `color`, `size` (1; 0.6 for fine rain), `near` (2.5) | 0.3 k each |
+| `snow` | living: slow flakes that drift (one draw), cotton. None within `near` of the lens | `x`, `z`, `n` (260), `top`, `low`, `fall` (seconds to land, 11), `drift`, `size`, `near` (3), `avoid` | 0.1 k each |
+| `snowman` | living: three balls, coal, stick arms, carrot, scarf, top hat; 1.6 tall. `.head` lifts off and carries `.carrot`, `.eyes`, `.hat`; `.scarf` | `scarf`, `hat`, `band`, `size` | 9 k (12) |
+| `drift` | a low heap of snow, sand or flour | `w`, `d`, `h`, `color` | 0.8 k |
+| `gift` | wrapped box with ribbon and bow, 0.4 across | `color`, `ribbon`, `size` | 1 k |
 | `steam` | living: cotton puffs rising and fading | `at`, `size`, `n`, `every`, `rise` | 2 k |
+
+## Snow
+
+`snow: true` (or a colour) on `tree`, `house`, `shop` and `lamp` adds a cap of snow. Ground: your own ground in an
+off-white, `drift()` heaps in a `crowd`, `mat: 'cotton'`. Air: `stage.add(snow({ x, z }))` over the whole set.
+
+## Acting: hold, throw, duck, lift
+
+People have `.hands[0|1]`, `.body`, `.head`, `.hat`. Call these after `p.tick(t)`; each is pure in `t`.
+
+```js
+import { toss, bump } from './lib/claykit.js';
+const ball = stage.add(model([{ ball: 0.13, color: '#f4f7ff' }], { mat: 'cotton' }));
+stage.add(kid, (t) => {
+  kid.tick(t);
+  kid.throwAt(t, 2.5);                                  // winds up from 1.9, releases at 2.5, follows through
+  toss(ball, [x0, 1.2, z0], [x1, 1.3, z1], t, 2.5, 0.7, 0.45);   // the ball: from, to, t, release time, seconds in the air, arc height. Hidden before and after
+  other.duck(bump(2.6, 2.8, 3.3, 3.6, t));               // 0 to 1: down behind something, hands over head
+  other.flinch(bump(3.2, 3.28, 3.5, 3.9, t));            // knocked back and squashed by a hit
+  kid.lift(0.45);                                       // arms forward to carry; 1 is overhead. lift(k, 0) is one arm
+});
+kid.hold(lantern);                                      // once, while building: it now moves with the hand
+```
+
+`kid.handAt()` is where the hand is now, for a toss that starts exactly there. Whatever someone carries should sit on
+the hands and clear their own coat and whatever they stand next to: stand them a step out and turn them three-quarters
+to the lens. Nothing should rise by itself: lift it, then toss it the last bit. Set `.pose` before `tick(t)`. Something that happens once in a film
+(a head put on a snowman) is `smooth(a, b, t)` on a position plus `popIn(part, t, at)` for what appears.
 
 ## Placing living things
 

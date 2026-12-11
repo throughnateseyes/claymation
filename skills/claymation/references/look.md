@@ -91,9 +91,22 @@ Night is where clay looks best and where it most often goes wrong. Three things 
 `dawn morning noon golden dusk night fog`. Each sets sky, sun, fill, haze and how strongly `glow` lumps shine.
 `sun` in settings turns the sun for every mood: start at 0, look at the shadows, adjust by 30. `stage.mood('night')`
 fades over 1.5 seconds. Inside a mood, `night` (0 to 1) is how strongly glows and lamps shine, `az` and `el` are the sun's
-direction and height, `hemi` the overall fill, `keyI` the sun's strength. Edit or add a mood in `scene.js` before the first frame:
+direction and height, `hemi` the overall fill, `keyI` the sun's strength. For a mood of your own, give `settings.mood` the
+changes to a built-in one (colours are hexes):
 
 ```js
-import { MOODS, THREE } from './lib/claykit.js';
-MOODS.reef = { ...MOODS.night, top: new THREE.Color('#0d4f6e'), bot: new THREE.Color('#1f8f9e'), haze: new THREE.Color('#4fc3c0'), night: 0.4 };
+export const settings = { mood: { from: 'dusk', top: '#27337c', bot: '#e79ab0', haze: '#f0b0bd', night: 0.85, keyI: 1.7 } };   // blue hour
 ```
+
+Colours: `top bot haze` (the sky), `sky ground` (bounce light), `key fill rim lift`. `addMood('reef', { top: '#0d4f6e' }, 'night')`
+from `claykit.js` names one, so `stage.mood('reef')` can fade to it.
+
+## Wool and cotton next to the clay
+
+Everything is clay except two things a real set would also make from something else:
+
+- **`mat: 'knit'`** is yarn in V stitches, for what people wear: hats, scarves, jumpers, a blanket. `person({ hat, scarf })`
+  uses it already. Keep it to clothes: a whole world in wool stops reading as clay.
+- **`mat: 'cotton'`** is cotton wool, for snow, cloud, smoke and steam.
+
+Both go on a model or a scatter: `model(lumps, { mat: 'knit' })`. Stitches wrap round the model's own upright axis.
