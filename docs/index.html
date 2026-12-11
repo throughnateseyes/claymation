@@ -3124,9 +3124,19 @@ const PARTS = [
   ['flicker', 'Light flicker', 'Off: perfectly steady lamps and tripod'],
   ['grain', 'Film grain', 'Off: clean and digital'],
 ];
-const CSS = `.cp{position:fixed;left:16px;bottom:16px;z-index:5;max-width:min(700px,calc(100vw - 32px));font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
-.cp *{box-sizing:border-box}.cp-bar{display:flex;gap:6px;flex-wrap:wrap}
+// One row: what you are looking at on the left (camera, frame, time of day), what you can do on the right.
+// On a narrow screen the right side folds into a More button, so it never wraps to a second row.
+const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
+.cp *{box-sizing:border-box}.cp,.cp-bar{pointer-events:none}.cp-bar>*,.cp-box,.cp-hint{pointer-events:auto}
+.cp-bar{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.cp-view,.cp-do{display:flex;gap:8px;align-items:center;min-width:0}.cp button,.cp select{white-space:nowrap}
+.cp-view select{min-width:0;text-overflow:ellipsis}.cp .cp-more{display:none}
+@media (max-width:940px){.cp-view{flex:1}.cp-view select{flex:1 1 0}.cp .cp-more{display:block;flex:none}
+.cp-do{position:absolute;right:0;bottom:48px;flex-direction:column;align-items:stretch;gap:4px;padding:8px;background:#fffaf3;border-radius:18px;box-shadow:0 8px 30px #35204a33}
+.cp-do:not(.open){display:none}.cp-do button,.cp-do select{box-shadow:none;text-align:left}.cp-do select{background-color:#35204a0d}}
+@media (max-width:520px){.cp-hint{max-width:calc(100% - 136px)}}
 .cp button,.cp select{font:inherit;color:inherit;min-height:40px;border:0;border-radius:12px;padding:8px 14px;background:#fffaf3;box-shadow:0 2px 0 #35204a26,0 4px 14px #35204a1f;cursor:pointer}
+.cp select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5' fill='none' stroke='%23352a40' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
 .cp button[aria-pressed=true],.cp button[aria-expanded=true]{background:#352a40;color:#fffaf3}
 .cp button:focus-visible,.cp select:focus-visible,.cp input:focus-visible{outline:3px solid #7a5cff;outline-offset:2px}
 .cp-box{width:min(340px,100%);background:#fffaf3;border-radius:18px;padding:10px;margin-bottom:8px;box-shadow:0 8px 30px #35204a33;max-height:min(62vh,560px);overflow:auto}
@@ -3135,7 +3145,8 @@ const CSS = `.cp{position:fixed;left:16px;bottom:16px;z-index:5;max-width:min(70
 .cp-hint{display:inline-block;margin-bottom:8px;padding:8px 12px;border-radius:12px;background:#352a40e6;color:#fffaf3;font-weight:400}
 .cp-pad{position:fixed;right:20px;bottom:76px;z-index:5;width:112px;height:112px;border-radius:50%;background:#fffaf3aa;box-shadow:0 4px 14px #35204a33;touch-action:none;cursor:grab}
 .cp-pad i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#352a40;pointer-events:none}
-.cp[hidden],.cp [hidden],.cp-pad[hidden]{display:none!important}`;
+.cp[hidden],.cp [hidden],.cp-pad[hidden]{display:none!important}
+@media (max-width:940px){.cp-pad.cp-under{visibility:hidden}}`;
 
 // options: save(blob, filename) replaces the browser download (false hides the button); extra(el) returns more buttons for the bar.
 function panel(stage, { save, extra } = {}) {
@@ -3202,7 +3213,14 @@ function panel(stage, { save, extra } = {}) {
     } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
     glb.disabled = false;
   };
-  bar.append(apart, cams, frameAs, mood, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
+  const view = el('div', { className: 'cp-view' }, cams, frameAs, mood);
+  const act = el('div', { className: 'cp-do' }, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
+  const more = el('button', { type: 'button', className: 'cp-more', textContent: 'More' }), openMore = (on) => { act.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); padEl.classList.toggle('cp-under', on); };
+  openMore(false); more.onclick = () => openMore(!act.classList.contains('open'));
+  act.addEventListener('click', (e) => { if (e.target.closest('button')) openMore(false); }); act.addEventListener('change', () => openMore(false));
+  const phone = matchMedia('(max-width:520px)'), seat = () => (phone.matches ? act.prepend(mood) : view.append(mood));   // on a phone, time of day moves into More
+  seat(); phone.addEventListener('change', seat);
+  bar.append(view, act, more);
   root.append(box, hint, bar); document.body.append(root, padEl);
   addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
   return root;
