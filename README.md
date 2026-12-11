@@ -10,6 +10,19 @@ stop-motion world on a desk: one you can look around, film, or turn into a game.
 | ![San Francisco](gallery/san-francisco.jpg) | ![Night market](gallery/night-market.jpg) | ![Ramen shop](gallery/ramen-shop.jpg) | ![Bookshop](gallery/bookshop.jpg) |
 | A whole city, toy scale or true scale | A rainy night with one tired cat | Made by an agent that had only the sentence | Made by the smaller Sonnet model |
 
+## Watch the films
+
+Each was made by an agent from a sentence or a few photos, with sound.
+
+- [Night market](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/night-market.mp4) (16 s, vertical)
+- [Ramen shop](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/ramen-shop.mp4) (17 s, vertical)
+- [Lighthouse, from photos](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/lighthouse.mp4) (12 s, vertical)
+- [Bookshop](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/bookshop.mp4) (10 s, vertical)
+- [San Francisco](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/san-francisco.mp4) (24 s, wide)
+- [Starter island](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/starter-island.mp4) (wide)
+
+All six are on the [releases page](https://github.com/throughnateseyes/claymation/releases).
+
 ## Install
 
 One line, from your project folder:
