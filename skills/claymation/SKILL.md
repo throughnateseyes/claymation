@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome or Edge, and nothing else.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # Claymation
@@ -52,7 +52,7 @@ Break one on purpose if the brief asks. Break one by accident and the scene turn
 
 ### 1. Read the brief and the references
 
-Look at every reference image. Note what it gives: palette, shapes, what is most recognisable, light, mood. A photo
+With photos, read `references/photos.md`. Look at every reference image. Note what it gives: palette, shapes, what is most recognisable, light, mood. A photo
 gives subject and colours; a clay still or a model photo can also set the finish. Rebuild what you see in clay; never
 paste the image in. For a real place, read `references/places.md` first. For a named living artist, film or game, take
 the craft (thumbprints, big heads, warm light) and design your own characters and sets.
@@ -147,6 +147,7 @@ Look at the sheet, not at a pile of stills. Ask, in this order:
 - Is anything floating, sunk, clipped by the frame, or hiding the hero?
 - Is one area bare, or the same prop repeated in a visible grid?
 - Would the first frame make someone stop? It is the thumbnail.
+- With photos: does each photo's shot match its photo? Name the three biggest differences and fix the worst.
 
 The script also prints numbers. Day scenes usually sit at brightness 0.5 to 0.72, saturation 0.25 to 0.45, 4 or more
 hue families, under 2% blown, under 3 million triangles. Night scenes sit at brightness 0.25 to 0.42. With the desk in frame, saturation
@@ -164,7 +165,7 @@ ask for (a cut's order, length or angle, the mood, the hero's pose) and send it 
 say go. Hands-off: render straight away.
 
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
-  quality: real lens blur and soft lamp shadows. Use it for the deliverable only.)
+  quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
 - **Interactive:** `node <this skill>/scripts/serve.mjs my-scene`, or put the folder on any static host. The page has
   cameras, time of day, "Take it apart" switches and Save video. Press H to hide the controls.
 - **One file to share:** `node <this skill>/scripts/bundle.mjs my-scene scene.html`
@@ -186,6 +187,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 | File | When |
 |---|---|
 | `references/look.md` | The frame looks like plastic, flat, washed out or full-size |
+| `references/photos.md` | There are reference photos: reading them, colours, a shot per photo, comparing |
 | `references/props.md` | Always, before sculpting: the ready-made props and their options |
 | `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
 | `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |

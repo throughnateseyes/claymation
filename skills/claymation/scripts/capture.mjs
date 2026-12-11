@@ -86,7 +86,7 @@ try {
   if (opt.final) await run(`import(new URL('lib/clay-final.js', location.href).href).then((m) => { m.useFinal(__clay, { samples: ${+opt.final} }); })`);   // [final]
   const nums = await run('__clay.measure()'); Object.assign(report, { buildMs: await run('__clay.buildMs') }, nums);   // [tools] kept for --json
   console.log('built in', report.buildMs, 'ms', JSON.stringify(nums));
-  const tag = opt.name ? opt.name + '-' : '';
+  const tag = opt.name ? opt.name + '-' : opt.shot ? opt.shot + '-' : '';   // --shot hero writes hero-still-0.jpg, so stills of different shots do not overwrite each other
   const still = async (name, t) => {
     const b = await run(`(__clay.seek(${t}), __clay.renderer.domElement.toDataURL('image/jpeg', 0.92))`), f = path.join(out, tag + name + '.jpg');
     fs.writeFileSync(f, Buffer.from(b.split(',')[1], 'base64')); console.log('saved', f);

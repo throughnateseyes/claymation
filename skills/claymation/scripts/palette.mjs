@@ -133,7 +133,7 @@ imgs.forEach((im, n) => {
   const warm = (hr - hb) / nh / 255, side = (right - left) / (right + left), cx = hx / n8 - 0.5; sat /= px.length;
   const warmth = warm > 0.06 ? 'warm' : warm < -0.03 ? 'cool' : 'neutral';
   const from = Math.abs(side) > 0.06 || Math.abs(cx) > 0.12 ? (side + cx * 0.5 > 0 ? 'right' : 'left') : 'front or above';
-  const mood = mean < 0.3 || topL / nt < 0.3 ? 'night' : sat < 0.14 && mean > 0.55 ? 'fog' : warm > 0.08 ? (mean < 0.45 ? 'dusk' : 'golden') : mean > 0.62 ? 'noon' : 'morning';
+  const mood = mean < 0.3 || (topL / nt < 0.3 && mid < 38) ? 'night' : sat < 0.14 && mean > 0.55 ? 'fog' : warm > 0.08 ? (mean < 0.45 ? 'dusk' : 'golden') : mean > 0.62 ? 'noon' : 'morning';
   lights.push({ warmth, from, mood, warm });
   const { C, of } = kmeans(px.map((p) => p.lab), 6), cnt = new Array(6).fill(0), sum = C.map(() => [0, 0, 0]);
   px.forEach((p, i) => { cnt[of[i]]++; sum[of[i]].forEach((_, k) => { sum[of[i]][k] += p.rgb[k]; }); });

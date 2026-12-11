@@ -329,6 +329,15 @@ export function tabletop(stage, opts = {}) {
   /* the two new shots, worked out from the base's real size */
   const aspect = 16 / 9, tanV = Math.tan(S.lens * Math.PI / 360), tanH = tanV * aspect;
   const setTop = content.max.y, midY = top + (setTop - top) * 0.32, bw = round ? rad : Math.max(hx, hz);
+  let skyShell = null;
+  if (o.backdrop === 'sky') {                      // a painted sky shell standing on the desk behind the set: low shots look up into sky, the pull-back shows the shell in the room
+    const sh = (setTop - top) / k, Rx = HW * 1.3 + 160, Rz = HD + backD - 40, Ry = Math.max(sh * 1.8 + 200, 1.5 * (HD + front), Rx), g = new THREE.SphereGeometry(1, 36, 14, -0.3, Math.PI + 0.6, 0, Math.PI / 2);
+    const ny = Float32Array.from({ length: g.attributes.position.count }, (_, i) => g.attributes.position.getY(i));   // how high each point is, as seen from the middle of the set
+    g.scale(Rx, Ry, -Rz); g.translate(0, 0.5, 0); { const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); } /* normals face the set, or the soft-shadow pass reads the shell as fully shaded */ g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ny.length * 3), 3));
+    skyShell = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));   // an unlit painted card
+    skyShell.userData.table = true; skyShell.userData.ny = ny; skyShell.material.userData.table = true;
+  }
+
   const W = (x, y, z) => toWorld(x, (y - desk) / k, z).toArray();                     // local mm across, world y up
   const L = (x, z) => toWorld(x, 0, z);
   const tgtL = L(0, -HD * 0.05); const tgt = [tgtL.x, midY, tgtL.z];
@@ -493,6 +502,7 @@ export function tabletop(stage, opts = {}) {
     holder.add(m);
   }
   Object.values(mats).forEach((m) => { m.userData.table = true; });
+  if (skyShell) holder.add(skyShell);
   const envs = [[mats.rough, 0.3], [mats.room, 0.25], [mats.metal, 0.9], [mats.ceramic, 0.5], [mats.glass, 1.2], [deskMesh.material, 0.3], [baseMat, 0.35]];   // the kit's studio reflections are for clay; keep them low on plain things
   scene.add(holder);
 
@@ -529,6 +539,7 @@ export function tabletop(stage, opts = {}) {
     mats.room.color.setScalar(1 - 0.62 * M.night); deskMesh.material.color.setScalar(1 - 0.4 * M.night);
     for (const [m, e] of envs) m.envMapIntensity = e * (M.amb ?? 1);
     const tag = M.night + M.top.getHexString() + M.haze.getHexString();
+    if (skyShell && tag !== last) { const Cs = skyShell.geometry.attributes.color, ny = skyShell.userData.ny, sm = (x) => { x = Math.min(1, Math.max(0, (x + 0.02) / 0.34)); return x * x * (3 - 2 * x); }; for (let i = 0; i < ny.length; i++) cw.copy(M.bot).lerp(M.top, sm(ny[i])).lerp(M.haze, Math.exp(-Math.abs(ny[i] - 0.02) * 9) * 0.5).multiplyScalar(1.55).toArray(Cs.array, i * 3); Cs.needsUpdate = true; if (!emitMesh) last = tag; }
     if (!emitMesh || tag === last) return;
     last = tag;
     const X = { bulb: new THREE.Color('#ffcf8a').multiplyScalar(1.6 + 3 * M.night), lamp: new THREE.Color('#ffe2b0').multiplyScalar(0.25 + 5 * M.night) };

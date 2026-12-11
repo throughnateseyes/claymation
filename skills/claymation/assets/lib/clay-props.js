@@ -41,6 +41,7 @@ function done(l, size = 1, o = {}) {
 // make(lumps, opts): a model with the prop's own wobble/boil. put(stage, lumps, at, turn, scale): make, place, add.
 export const make = (lumps, o = {}) => M(lumps, { ...lumps.opts, ...o });
 export function put(stage, lumps, at = [0, 0, 0], turn = 0, scale = 1, o) {
+  if (!Array.isArray(lumps)) throw new Error('put() takes a list of lumps (a prop\'s result or your own array), not a finished model: for a model use stage.add(m)');
   const m = make(lumps, o); m.position.set(...at); m.rotation.y = turn; m.scale.setScalar(scale); stage.add(m); return m;
 }
 // crowd(fn, items, { kinds, seed, sway, detail }): fn(seed, k) returns lumps; `kinds` variants share the items.

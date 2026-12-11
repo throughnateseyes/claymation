@@ -30,6 +30,17 @@ nothing to `npm install`, no render farm and no paid API: everything is drawn on
 - "A one-screen clay fishing game for my phone."
 - "Same scene, but pull back at the end to show the desk it was made on, and add rain sounds."
 
+## From photos
+
+Hand over photos of a real place and the agent rebuilds it by hand in clay: it reads the layout, the colours and the
+camera angle from them. It is a likeness, not a copy.
+
+| The photo | The clay |
+|---|---|
+| ![Pigeon Point Lighthouse, California](gallery/lighthouse-photo.jpg) | ![The same lighthouse in clay](gallery/lighthouse-clay.jpg) |
+
+Built by an agent from three photos and no other information. Photo: NOAA, public domain, via Wikimedia Commons.
+
 ## What comes out
 
 | You ask for | You get |
@@ -60,7 +71,7 @@ In two tests, an agent took six to ten minutes per scene.
 | Path | What it is |
 |---|---|
 | `SKILL.md` | The laws of the look, the spec to fill in, and the workflow. Always read |
-| `references/` | Props, look, sculpting, tabletop, sound, real places, motion and film, games and pages. Read when needed |
+| `references/` | Props, photos, look, sculpting, tabletop, sound, real places, motion and film, games and pages. Read when needed |
 | `assets/lib/claykit.js` | The clay: material, sculpting, lighting, lens, 12 fps clock, quality levels, video export |
 | `assets/lib/clay-props.js` | About 40 ready-made props: trees, houses, stalls, people, animals, vehicles, food |
 | `assets/lib/clay-table.js` | Puts the set on a real desk in a real room, with the maker's mess and a behind-the-scenes shot |
