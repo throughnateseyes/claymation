@@ -754,6 +754,7 @@ export function createStage(canvas, settings = {}) {
     film(list) { reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
     use(name) { if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
     get hasFilm() { return reel.length > 0; },
+    get cuts() { let t = 0; return reel.map((r) => { const c = { shot: r.shot, from: t, seconds: r.seconds }; t += r.seconds; return c; }); },   // the film as a list, for storyboards
     get moodName() { return moodTo; },
     mood(name, now = false) {
       if (!MOODS[name]) throw new Error('claykit: no mood ' + name + '. Moods: ' + Object.keys(MOODS).join(', '));

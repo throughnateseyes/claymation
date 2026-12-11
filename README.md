@@ -44,12 +44,16 @@ nothing to `npm install`, no render farm and no paid API: everything is drawn on
 ## How a session goes
 
 1. You describe the scene, or hand over photos.
-2. The agent writes a short spec (subject, hero, palette, mood, shots, format) and tells you what it picked.
+2. The agent asks up to three quick questions (the star, the mood, where it will be posted), then shows you a
+   storyboard in words.
 3. It sculpts the hero first and photographs it, then fills the world from about 40 ready-made props.
 4. It frames the cameras automatically, puts the set on a desk, and checks one contact sheet of every shot.
-5. It delivers the page, the film or both, and says what it could not check.
+5. It shows you a storyboard picture of the film, cut by cut. You change what you like.
+6. It renders the final film, the page or both, and says what it could not check.
 
 In two tests, an agent took six to ten minutes per scene.
+
+![A storyboard: the film cut by cut](gallery/storyboard.jpg)
 
 ## What is inside
 

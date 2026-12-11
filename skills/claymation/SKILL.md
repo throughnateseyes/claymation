@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome or Edge, and nothing else.
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Claymation
@@ -57,9 +57,23 @@ gives subject and colours; a clay still or a model photo can also set the finish
 paste the image in. For a real place, read `references/places.md` first. For a named living artist, film or game, take
 the craft (thumbprints, big heads, warm light) and design your own characters and sets.
 
-### 2. Fill in the spec
+### 2. Ask, then write the spec and the storyboard
 
-Write it at the top of `scene.js` as a comment. It stops the scene drifting.
+**Hands-off** means the user said "just make it", or nobody can answer (a scheduled run, or you are a subagent).
+Hands-off: ask nothing and wait for nothing, here or in step 7. Pick everything, default to a 12 to 16 second
+`1080p` film, and list what you picked in your final report.
+
+Otherwise ask up to three questions in ONE message before building. Give each two to four suggested answers, your
+pick first. Skip any the brief already answers; if it answers all three, go straight to the plan below.
+
+- **The star:** who or what the eye follows, and the one thing that happens to it.
+- **The mood:** time of day and weather.
+- **Where it goes:** a Reel, a wide film, a page to explore or a game, and how long.
+
+When the subject is the user's own place, product, person or pet, add one line to that message asking for photos.
+If photos arrive, go back to step 1. If there are none, invent it and say it will not look like theirs.
+
+Then write the spec at the top of `scene.js` as a comment. It stops the scene drifting.
 
 ```
 SUBJECT   what it is, in one line
@@ -70,10 +84,12 @@ MOOD      dawn | morning | noon | golden | dusk | night | fog
 SCALE     toy (default) | true
 SHOTS     one wide, then 2 to 4 close, each with a subject and a focus point
 LIFE      3 or more loops, and who has a face
+STORY     for a film, one line per cut, 3 to 6 cuts: shot, what we see, seconds, sound
 FORMAT    1080p | reel | square | feed | 4k | interactive
 ```
 
-Ask only if the subject is unclear. Otherwise pick and say what you picked.
+Then show the plan in plain words, no hexes or code: a short list of what you picked (subject, star, colours,
+mood, format) and, for a film, the STORY lines as a table. Build when they agree.
 
 ### 3. Start a project
 
@@ -137,7 +153,15 @@ hue families, under 2% blown, under 3 million triangles. Night scenes sit at bri
 and hue families read lower: judge those on a close shot. The numbers catch accidents; they do not prove it looks good.
 Do up to three rounds, worst problem first. `references/look.md` maps each symptom to its fix.
 
-### 7. Deliver
+### 7. Show the storyboard, then deliver
+
+```
+node <this skill>/scripts/capture.mjs my-scene storyboard --size reel   # ONE labelled picture: the film cut by cut, plus the cut list
+```
+
+For any video, send the user this picture (the image itself, not a path) before the slow render. Change what they
+ask for (a cut's order, length or angle, the mood, the hero's pose) and send it again. Render `--final` when they
+say go. Hands-off: render straight away.
 
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
   quality: real lens blur and soft lamp shadows. Use it for the deliverable only.)

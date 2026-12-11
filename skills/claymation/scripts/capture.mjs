@@ -8,6 +8,7 @@
 //         moods                  one still in every mood
 //         apart                  the same frame with each ingredient of the look switched off in turn
 //         sheet[=N]              ONE labelled JPEG: every shot plus N moments of the film (default 4), ~1600 px, cheap to look at   // [tools]
+//         storyboard             ONE labelled JPEG: the film cut by cut, in order (the middle of each cut), and the cut list as text
 //         check[=N]              the same frames, numbers and page errors only, no pictures                                         // [tools]
 //         glb[=SEC]              the set as a 3D model (.glb) at that second; --glb '{"instances":"expand"}' passes options       // [tools]
 // --json prints the numbers, saved files and errors as one line of JSON instead.                                                // [tools]
@@ -92,10 +93,12 @@ try {
   };
   const home = `__clay.use(${opt.shot ? `'${opt.shot}'` : "__clay.hasFilm ? 'film' : Object.keys(__clay.shots)[0]"})`, startMood = await run('__clay.moodName');   // each job starts from the opening camera and mood
   /* [tools] sheet and check: every named shot at 2 s, then N moments of the film, in one grid about 1600 px on the long side */
-  const sheet = async (draw, moments) => {
+  const sheet = async (draw, moments, board) => {
     const names = await run('Object.keys(__clay.shots)'), film = await run('__clay.hasFilm'), dur = await run('__clay.duration');
     const cam = film ? 'film' : opt.shot ?? names[0], F = names.map((n) => ({ label: n, cam: n, t: 2 }));
-    for (let k = 0; k < moments; k++) { const t = Math.round(dur * (k + 0.5) / moments * 10) / 10; F.push({ label: `${film ? 'film' : cam} ${t}s`, cam, t }); }
+    const cuts = board && film ? await run('__clay.cuts') : null, sec = (x) => Math.round(x * 10) / 10;
+    if (cuts) { F.length = 0; cuts.forEach((c, i) => { F.push({ label: `${i + 1}  ${c.shot}  ${sec(c.from)}-${sec(c.from + c.seconds)}s`, cam: 'film', t: sec(c.from + c.seconds / 2) }); console.log('cut', i + 1, c.shot, `${sec(c.from)}-${sec(c.from + c.seconds)}s`); }); }
+    else for (let k = 0; k < moments; k++) { const t = Math.round(dur * (k + 0.5) / moments * 10) / 10; F.push({ label: `${film ? 'film' : cam} ${t}s`, cam, t }); }
     let L = { cw: 0 };
     for (let cols = 1, gap = 6; cols <= F.length; cols++) {                       // the column count that gives the biggest cells, within 1600 px and 1.15 MP (what an image reader keeps anyway)
       const rows = Math.ceil(F.length / cols), c0 = Math.min((1600 - (cols + 1) * gap) / cols, (1600 - (rows + 1) * gap) / rows * W / H);
@@ -121,7 +124,7 @@ try {
     })()`);
     await run(home);
     if (!draw) { report.check = r.nums; r.nums.forEach((m) => console.log('check', JSON.stringify(m))); return; }
-    const f = path.join(out, `${tag}sheet-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
+    const f = path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
   };
   const glb = async (t) => {                                                     // [tools] the set as a 3D model, through lib/clay-export.js
@@ -145,7 +148,8 @@ try {
       for (let i = 0; i < n; i += 3e6) fs.writeSync(fd, Buffer.from(await run(`(() => { const a = __mp4.subarray(${i}, ${i + 3e6}); let s = ''; for (let j = 0; j < a.length; j += 8192) s += String.fromCharCode(...a.subarray(j, j + 8192)); return btoa(s); })()`), 'base64'));
       fs.closeSync(fd);
       console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');
-    } else if (kind === 'sheet' || kind === 'check') await sheet(kind === 'sheet', Number(v ?? 4));   // [tools]
+    } else if (kind === 'sheet' || kind === 'check') await sheet(kind === 'sheet', Number(v ?? 4));
+    else if (kind === 'storyboard') await sheet(true, 4, true);   // [tools]
     else if (kind === 'glb') await glb(Number(v ?? 0));                                                    // [tools]
     else throw new Error('unknown shot ' + job);
   }
