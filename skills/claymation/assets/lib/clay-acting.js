@@ -55,9 +55,9 @@ export function beats(list, defaults = {}) {
 // is every other frame) look hand-moved and keep the eye on the lead, who moves on every frame.
 export const step = (t, frames = 2, fps = 12) => Math.floor(t * fps / frames + 1e-6) * frames / fps;
 
-// wobble(t, at, size, seconds, swings): what a loose part does after the body stops: a bobble on a hat, a scarf end, a branch that was hit.
+// jiggle(t, at, size, seconds, swings): what a loose part does after the body stops: a bobble on a hat, a scarf end, a branch that was hit.
 // 0 before `at`, swings out to about `size`, dies away. Add it to a rotation.
-export function wobble(t, at, size = 0.3, seconds = 0.9, swings = 2.5) {
+export function jiggle(t, at, size = 0.3, seconds = 0.9, swings = 2.5) {
   const u = (t - at) / seconds; if (u <= 0 || u >= 1) return 0;
   return size * Math.sin(u * swings * Math.PI * 2) * (1 - u) * (1 - u);
 }

@@ -15,7 +15,7 @@ import { model, wave } from './lib/claykit.js';
 import { usePalette, put, crowd, spread, tree, bush, house, shop, tower, lamp, bench, sign, car, van, person, cat, bird, cloud } from './lib/clay-props.js';
 
 const P = usePalette({ stone: '#b9a4c0' });
-export const settings = { radius: 9, thumb: 0.42, lens: 26, mood: 'golden', duration: 12 };
+export const settings = { radius: 9, thumb: 0.42, lens: 26, mood: 'golden' };
 
 export default function scene(stage) {
   // the table, the pavement and the road

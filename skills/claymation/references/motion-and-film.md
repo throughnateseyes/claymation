@@ -86,6 +86,7 @@ Call it at the end of `scene()`. A subject is an object, a list of them, `{ min,
 ```js
 import { coverage, frame, lowHero, orbit, rack } from './lib/clay-cameras.js';
 coverage(stage, { hero: cat });                                  // wide, medium, close, detail, top, orbit + a 20 s film
+coverage(stage, { hero: cat, seconds: 10 });                     // the same cuts, shortened to a 10 s film
 stage.shot('close', frame(stage, cat, { fill: 0.7, from: 'front-right', height: 'eye' }));   // before coverage: it keeps yours
 stage.shot('hero', { ...lowHero(stage, cat), move: orbit(12), seconds: 5 });
 ```
@@ -96,7 +97,7 @@ stage.shot('hero', { ...lowHero(stage, cat), move: orbit(12), seconds: 5 });
 | `establishing(stage, set?)` / `tiltShift(stage, set?)` | the whole set from high and in front / from 46 degrees, shallow focus, toy-town |
 | `threeQuarter` / `eyeLevel` / `lowHero` / `topDown` / `macro` `(stage, s, opts?)` | medium from front-left / puppet's eye height / from the floor looking up / map (needs open sky) / fills the frame, longer lens |
 | `overShoulder(stage, who, target, { side })` | past who's shoulder (soft) to target (sharp) |
-| `coverage(stage, { hero, set?, other?, detail?, prefix?, film? })` | the shots above, cut in order (other adds 'over'; detail picks the macro part) |
+| `coverage(stage, { hero, set?, other?, detail?, prefix?, film?, seconds? })` | the shots above, cut in order (other adds 'over'; detail picks the macro part; seconds sets the film's length) |
 
 Moves go in `move` (one or a list); all are small by default, centred on the framed shot, and eased.
 

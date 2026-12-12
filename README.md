@@ -14,6 +14,8 @@ stop-motion world on a desk: one you can look around, film, or turn into a game.
 | ![San Francisco](gallery/san-francisco.jpg) | ![Night market](gallery/night-market.jpg) | ![Ramen shop](gallery/ramen-shop.jpg) | ![Bookshop](gallery/bookshop.jpg) |
 | A whole city, toy scale or true scale | A rainy night with one tired cat | Made by an agent that had only the sentence | Made by the smaller Sonnet model |
 
+Every picture and film on this page is a real render from the skill, made by an agent. None is a mockup or concept art.
+
 ## Watch the films
 
 Each was made by an agent from a sentence or a few pictures. All have sound except the Christmas square, which is
@@ -50,7 +52,8 @@ project). Other agents that read skill folders work the same way.
 ## What you need
 
 - **An agent that can run commands on your computer**, such as Claude Code. All testing so far was in Claude Code.
-- **Node 22 or newer**, and **Chrome or Edge**. Most computers with a coding agent already have both.
+- **Node 22 or newer**, and **Chrome, Edge or Chromium**. Most computers with a coding agent already have both. If the
+  scripts cannot find the browser, set `CHROME` to its path.
 - **An internet connection** the first time a scene opens: it loads three.js from a CDN.
 
 There is nothing else to install: no `npm install`, no Python, no ffmpeg, no render farm, no paid API. Scenes are
@@ -149,7 +152,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | Path | What it is |
 |---|---|
 | `SKILL.md` | The laws of the look, the spec to fill in, and the workflow. Always read |
-| `references/` | Props, photos, look, sculpting, tabletop, sound, real places, motion and film, games and pages. Read when needed |
+| `references/` | A gallery of finished scenes, props, photos, look, sculpting, tabletop, sound, real places, motion and film, games and pages. Read when needed |
 | `assets/lib/claykit.js` | The clay: material, sculpting, lighting, lens, 12 fps clock, quality levels, video export |
 | `assets/lib/clay-props.js` | About 40 ready-made props: trees, houses, stalls, people, animals, vehicles, food |
 | `assets/lib/clay-table.js` | Puts the set on a real desk in a real room, with the maker's mess and a behind-the-scenes shot |
@@ -159,17 +162,26 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-export.js` | Saves the scene as a .glb 3D model |
 | `assets/lib/clay-panel.js` | The on-page controls, including "Take it apart" |
 | `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle |
+| `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
+| `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |
-| `assets/examples/` | San Francisco (toy scale and true scale) and a rainy night market with a sleepy cat |
-| `scripts/` | `new` starts a project, `capture` photographs, films and exports, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
+| `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, and the Christmas square |
+| `assets/gallery/` | Finished scenes with the prompt that made each one: the quality bar the agent aims for |
+| `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
 
 
 ## The demo
 
-`node demo/build.mjs` rebuilds `demo/san-francisco.html`, a single file you can open in a browser. `docs/index.html` is the
-Christmas example packed the same way; it is what the live link above serves.
+`demo/san-francisco.html` is one file you can open in any browser. `node demo/build.mjs` rebuilds it from the skill's
+own files, and copies the kit into `demo/` so `node skills/claymation/scripts/serve.mjs demo` serves it live too.
+`docs/index.html` is the Christmas example packed with `bundle.mjs`, with a title and a link back here added; it is
+what the live link above serves.
 
 ![Every prop in the kit](gallery/props.jpg)
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Credit
 

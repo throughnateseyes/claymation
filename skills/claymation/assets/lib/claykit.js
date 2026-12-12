@@ -12,7 +12,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { soundFor } from './clay-sound.js';                                          // [sound]
+import { soundFor } from './clay-sound.js';
 
 export { THREE };
 
@@ -583,7 +583,7 @@ export function addMood(name, spec = {}, base = 'dusk') {
 export const SHAPES = { window: 0, wide: 16 / 9, phone: 9 / 16, square: 1, feed: 4 / 5 };   // what the live page can letterbox itself to
 export const FORMATS = { '1080p': [1920, 1080], '720p': [1280, 720], '4k': [3840, 2160], reel: [1080, 1920], feed: [1080, 1350], square: [1080, 1080], scope: [2048, 858] };
 
-// [performance] Quality tiers for the live page. high is the look as designed; lower tiers drop the costly extras first
+// Quality tiers for the live page. high is the look as designed; lower tiers drop the costly extras first
 // (soft contact shadow, glow, edge smoothing, pixels) and keep what makes it clay: prints, fuzz, shadows, the lens.
 // dpr caps the screen's pixel ratio, px caps the pixels drawn (the canvas is stretched to fit), ao is GTAO samples. aoRes: its size.
 export const TIERS = {
@@ -593,7 +593,7 @@ export const TIERS = {
   ultra:  { rank: 3, dpr: 3,    px: 1e9,   msaa: 8, shadow: 4096, ao: 24, aoRes: 1,   bloom: true },
 };
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render/i;
-function pickTier(gl, q, asked) {                                                      // [performance] a first guess; play() checks it with a real frame
+function pickTier(gl, q, asked) {                                                      // a first guess; play() checks it with a real frame
   if (TIERS[asked]) return asked;
   if (q.has('low')) return 'low';
   if (q.has('hold')) return 'high';                                                   // capture.mjs: stills are exports, never degraded
@@ -615,8 +615,8 @@ function pickTier(gl, q, asked) {                                               
              focus     lens blur strength (1 is normal, 0 sharp)
              centre    [x, y, z] the light aims at
              fps       clay frames a second
-             quality   low | medium | high | ultra (or ?quality=); left out, the kit picks one   [performance]
-             adapt     false keeps the picture size fixed on a slow machine                   [performance] */
+             quality   low | medium | high | ultra (or ?quality=); left out, the kit picks one
+             adapt     false keeps the picture size fixed on a slow machine */
 export function createStage(canvas, settings = {}) {
   const o = { radius: 8, thumb: 0.6, lens: 28, mood: 'morning', sun: 0, haze: null, focus: 1, duration: 12, fps: 12, exposure: 0.78, ...settings };
   const q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -624,16 +624,16 @@ export function createStage(canvas, settings = {}) {
   if (o.mood && typeof o.mood === 'object') { addMood('custom', o.mood, o.mood.from ?? 'dusk'); o.mood = 'custom'; }   // settings.mood may be { from: 'dusk', top: '#27337c', ... }
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = o.exposure;
-  renderer.shadowMap.autoUpdate = false;                                             // [performance] shadows are redrawn on clay frames only (seek); a camera drag reuses them
-  let tierName = pickTier(renderer.getContext(), q, q.get('quality') ?? o.quality), auto = !TIERS[q.get('quality') ?? o.quality] && !q.has('low') && !q.has('hold');   // [performance]
-  let T = TIERS[tierName], adapt = 1, exporting = false, seen = true, raf = 0, slow = 0;   // [performance]
-  let low = tierName === 'low';                                                       // [performance] the old flag: true on the low tier
+  renderer.shadowMap.autoUpdate = false;                                             // shadows are redrawn on clay frames only (seek); a camera drag reuses them
+  let tierName = pickTier(renderer.getContext(), q, q.get('quality') ?? o.quality), auto = !TIERS[q.get('quality') ?? o.quality] && !q.has('low') && !q.has('hold');
+  let T = TIERS[tierName], adapt = 1, exporting = false, seen = true, raf = 0, slow = 0;
+  let low = tierName === 'low';                                                       // the old flag: true on the low tier
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(o.lens, 1, Math.max(0.05, o.radius * 0.01), o.radius * 80);
-  const pmrem = new THREE.PMREMGenerator(renderer);                                  // [performance] made once, then its working buffers are freed
+  const pmrem = new THREE.PMREMGenerator(renderer);                                  // made once, then its working buffers are freed
   scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture; pmrem.dispose();
   scene.fog = new THREE.Fog('#fff', ...(o.haze ?? [o.radius * 3, o.radius * 10]));
   const hemi = new THREE.HemisphereLight(), key = new THREE.DirectionalLight(), fill = new THREE.DirectionalLight(), rim = new THREE.DirectionalLight();
-  key.castShadow = true; key.shadow.mapSize.setScalar(T.shadow); key.shadow.bias = -0.0004; key.shadow.normalBias = o.radius * 0.002;   // [performance] size from the tier
+  key.castShadow = true; key.shadow.mapSize.setScalar(T.shadow); key.shadow.bias = -0.0004; key.shadow.normalBias = o.radius * 0.002;   // size from the tier
   const R = o.radius * 1.25;
   Object.assign(key.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.5, far: o.radius * 8 });
   fill.position.set(0.8, 0.35, 0.6); rim.position.set(0.2, 0.6, -1);
@@ -649,35 +649,35 @@ export function createStage(canvas, settings = {}) {
 
   const look = { twos: !calm, boil: !calm, prints: true, lumps: true, fuzz: true, colour: true, lens: true, flicker: !calm, grain: true, soft: true };
   let W = 2, H = 2, clock = 0, composer, bokeh, gtao, bloom, grade;
-  let sceneDepth = null;                                                              // [performance]
+  let sceneDepth = null;
   function build() {
     composer?.passes.forEach((p) => p.dispose?.()); composer?.dispose();
-    const Q = exporting && T.rank < 2 ? TIERS.high : T;                              // [performance] a film is never made at less than high
-    if (key.shadow.mapSize.x !== Q.shadow) { key.shadow.mapSize.setScalar(Q.shadow); key.shadow.map?.dispose(); key.shadow.map = null; }   // [performance]
-    renderer.shadowMap.needsUpdate = true;                                            // [performance]
-    const msaa = Math.min(Q.msaa, renderer.capabilities.maxSamples);                  // [performance]
-    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: msaa, depthTexture: new THREE.DepthTexture(W, H) });   // [performance] keeps the scene's depth for the lens
+    const Q = exporting && T.rank < 2 ? TIERS.high : T;                              // a film is never made at less than high
+    if (key.shadow.mapSize.x !== Q.shadow) { key.shadow.mapSize.setScalar(Q.shadow); key.shadow.map?.dispose(); key.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+    const msaa = Math.min(Q.msaa, renderer.capabilities.maxSamples);
+    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: msaa, depthTexture: new THREE.DepthTexture(W, H) });   // keeps the scene's depth for the lens
     composer = new EffectComposer(renderer, rt); composer.setPixelRatio(1); composer.setSize(W, H);
-    composer.renderTarget2.depthTexture = new THREE.DepthTexture(W, H); composer.msaa = msaa;   // [performance] its own, not a shared copy
-    const rp = new RenderPass(scene, camera), rpRender = rp.render.bind(rp); composer.addPass(rp);   // [performance] remember where the scene left its depth
+    composer.renderTarget2.depthTexture = new THREE.DepthTexture(W, H); composer.msaa = msaa;   // its own, not a shared copy
+    const rp = new RenderPass(scene, camera), rpRender = rp.render.bind(rp); composer.addPass(rp);   // remember where the scene left its depth
     rp.render = (r, wb, rb, ...a) => { sceneDepth = rb.depthTexture; rpRender(r, wb, rb, ...a); };
-    gtao = null;                                                                      // [performance]
-    if (Q.ao) {                                                                       // [performance] was: if (!low)
+    gtao = null;
+    if (Q.ao) {
       gtao = new GTAOPass(scene, camera, W, H); gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 0.9; gtao.enabled = look.soft;
-      gtao.updateGtaoMaterial({ radius: o.thumb * 0.8, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: Q.ao, distanceFallOff: 1 });   // [performance] samples: Q.ao
-      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: Math.round(Q.ao * 0.75) });   // [performance] 12 at high
-      if (Q.aoRes < 1) { const set = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => set(Math.ceil(w * Q.aoRes), Math.ceil(h * Q.aoRes)); }   // [performance] soft shadow at a fraction of the pixels
+      gtao.updateGtaoMaterial({ radius: o.thumb * 0.8, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: Q.ao, distanceFallOff: 1 });   // samples: Q.ao
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: Math.round(Q.ao * 0.75) });   // 12 at high
+      if (Q.aoRes < 1) { const set = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => set(Math.ceil(w * Q.aoRes), Math.ceil(h * Q.aoRes)); }   // soft shadow at a fraction of the pixels
       composer.addPass(gtao);
     }
     bokeh = new BokehPass(scene, camera, { focus: 10, aperture: 0.001, maxblur: 0.006 }); composer.addPass(bokeh);
-    // [performance] The lens reads the depth the scene pass already drew, instead of drawing every triangle again.
+    // The lens reads the depth the scene pass already drew, instead of drawing every triangle again.
     bokeh.materialBokeh.defines.DEPTH_PACKING = 0;
     bokeh.render = (r, wb, rb) => {
       const u = bokeh.uniforms;
       u.tDepth.value = sceneDepth; u.tColor.value = rb.texture; u.nearClip.value = camera.near; u.farClip.value = camera.far;
       r.setRenderTarget(wb); bokeh.fsQuad.render(r);
     };
-    if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.5, 0.45, 1.5); composer.addPass(bloom); }   // [performance] was: if (!low)
+    if (Q.bloom) { bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.5, 0.45, 1.5); composer.addPass(bloom); }
     composer.addPass(new OutputPass());
     grade = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uFlick: { value: 1 }, uGrain: { value: 0.026 }, uVig: { value: 0.4 }, uLift: { value: C('#3a2450') }, uRes: { value: new THREE.Vector2() } },
@@ -726,12 +726,12 @@ export function createStage(canvas, settings = {}) {
   /* camera: named shots, a film made of shots, or free orbit */
   const shots = {}, reel = [], v = (a) => new THREE.Vector3(...a), jig = { pos: new THREE.Vector3(6, 5, 9), tgt: new THREE.Vector3() };
   let cam = { mode: 'shot', name: null, since: 0 };
-  let shotLens = 0, shotBlur = 1;                                                     // [camera] a shot's own lens and blur, 0 and 1 = the stage's
+  let shotLens = 0, shotBlur = 1;                                                     // a shot's own lens and blur, 0 and 1 = the stage's
   let shape = (q.get('shape') ?? o.shape) in SHAPES ? (q.get('shape') ?? o.shape) : 'window';
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.45, minDistance: o.radius * 0.15, maxDistance: o.radius * 4 });
   controls.addEventListener('start', () => { cam = { mode: 'free' }; stage.onCamera?.('free'); });
-  /* [walk] walk through the set at puppet height: W A S D or the arrows, drag to look, or the on-screen pad. Solid things stop you. */
+  /* walk through the set at puppet height: W A S D or the arrows, drag to look, or the on-screen pad. Solid things stop you. */
   const walk = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, keys: new Set(), pad: [0, 0], solid: [], focus: 3, goal: 0, dirty: false, drag: null, ray: new THREE.Raycaster() };
   const EYE = o.eye ?? 0.82, DOWN = new THREE.Vector3(0, -1, 0), wd = new THREE.Vector3(), wp = new THREE.Vector3(), WALK_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
   const column = (x, z) => { walk.ray.set(wp.set(x, 60, z), DOWN); walk.ray.far = 200; const h = walk.ray.intersectObjects(walk.solid, false); if (!h.length) return null; const g = h[h.length - 1].point.y; return { g, clear: h.every((i) => i.point.y < g + 0.05 || i.point.y > g + EYE + 0.4) }; };
@@ -763,9 +763,9 @@ export function createStage(canvas, settings = {}) {
   canvas.addEventListener('pointermove', (e) => { if (cam.mode !== 'walk' || !walk.drag) return; walk.yaw += (e.clientX - walk.drag[0]) * 0.0045; walk.pitch = Math.max(-1.1, Math.min(1.1, walk.pitch + (e.clientY - walk.drag[1]) * 0.0035)); walk.drag = [e.clientX, e.clientY]; walk.dirty = true; });
   const dragEnd = () => { walk.drag = null; }; canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
   function setCamera(t) {
-    shotLens = 0; shotBlur = 1;                                                       // [camera]
+    shotLens = 0; shotBlur = 1;
     if (cam.mode === 'free') { controls.update(); return; }
-    if (cam.mode === 'walk') {                                                        // [walk] a wider lens, a gentler blur, and focus on whatever is straight ahead
+    if (cam.mode === 'walk') {                                                        // a wider lens, a gentler blur, and focus on whatever is straight ahead
       const cp = Math.cos(walk.pitch); wd.set(Math.sin(walk.yaw) * cp, Math.sin(walk.pitch), Math.cos(walk.yaw) * cp);
       walk.ray.set(walk.pos, wd); walk.ray.far = 14; const hit = walk.ray.intersectObjects(walk.solid, false)[0];
       walk.focus += (Math.max(0.9, Math.min(9, hit ? hit.distance : 6)) - walk.focus) * 0.3;
@@ -779,7 +779,7 @@ export function createStage(canvas, settings = {}) {
       k = clamp01(u / s.seconds);
     } else { s = shots[cam.name] ?? Object.values(shots)[0]; k = s?.to || s?.move ? clamp01((t - cam.since) / (s.seconds ?? 6)) : 0; }
     if (!s) return;
-    shotLens = s.lens ?? 0; shotBlur = s.blur ?? 1;                                    // [camera]
+    shotLens = s.lens ?? 0; shotBlur = s.blur ?? 1;
     const e = lerp(k, easeInOut(k), 0.5);
     jig.pos.copy(v(s.pos)); jig.tgt.copy(v(s.tgt));
     const a = W / H;
@@ -793,7 +793,7 @@ export function createStage(canvas, settings = {}) {
     if (look.flicker) jig.pos.addScalar((hash3(Math.floor(t * o.fps), 1, 4, 2) - 0.5) * 0.0006 * jig.pos.distanceTo(jig.tgt));   // someone bumped the tripod
     camera.position.copy(jig.pos); camera.lookAt(jig.tgt); controls.target.copy(jig.tgt);
     stage.focusAt = s.focus ? v(s.focus) : jig.tgt.clone();
-    if (s.move || s.roll) {                                                            // [camera] moves from clay-cameras.js: orbit, crane, follow, rack focus...
+    if (s.move || s.roll) {                                                            // moves from clay-cameras.js: orbit, crane, follow, rack focus...
       const rig = { pos: jig.pos, tgt: jig.tgt, focus: stage.focusAt };
       for (const m of [].concat(s.move ?? [])) m(k, t, rig, stage);
       if (rig.blur) shotBlur = rig.blur;
@@ -810,16 +810,16 @@ export function createStage(canvas, settings = {}) {
     bokeh.uniforms.focus.value = d; bokeh.uniforms.aspect.value = a;
     const wide = 1.78 / Math.min(1.78, Math.max(1, a));                                // blur follows the short side, so a Reel is as soft as a wide frame
     bokeh.uniforms.aperture.value = 0.011 * o.focus * wide / Math.max(2, d); bokeh.uniforms.maxblur.value = 0.0075 * wide;
-    if (cam.mode !== 'free' && (shotLens || shotBlur !== 1)) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // [camera] a shot's own lens and blur
+    if (cam.mode !== 'free' && (shotLens || shotBlur !== 1)) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // a shot's own lens and blur
   }
-  const draw = () => { focusLens(); if (stage.final) stage.final(); else composer.render(); };   // [final] stage.final: the slow optical render from clay-final.js
+  const draw = () => { focusLens(); if (stage.final) stage.final(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
 
   const ticks = [], lates = [], lamps = [];
   const stage = {
     THREE, scene, camera, renderer, look, M, shots, t: 0, duration: o.duration, options: o, low, playing: false, focusAt: null,
-    final: null, get rig() { return { composer, bokeh, key }; },                     // [final] what clay-final.js needs to drive the passes
-    // still({ samples: 64, width?, height?, t?, type? }): a final-quality picture as a Blob. See clay-final.js.   [final]
-    async still(opts) { return (await import('./clay-final.js')).still(stage, opts); },   // [final]
+    final: null, get rig() { return { composer, bokeh, key }; },                     // what clay-final.js needs to drive the passes
+    // still({ samples: 64, width?, height?, t?, type? }): a final-quality picture as a Blob. See clay-final.js.
+    async still(opts) { return (await import('./clay-final.js')).still(stage, opts); },
     // add(object, tick?): tick(t, object) runs once per clay frame. An object with its own .tick is animated automatically.
     add(ob, tick) { scene.add(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); if (ob.late) lates.push((t) => ob.late(t, stage)); return ob; },   // ob.late(t, stage) runs once the camera is in place
     tick(fn) { ticks.push(fn); },
@@ -827,12 +827,12 @@ export function createStage(canvas, settings = {}) {
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
     // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back? } })
     shot(name, s) { shots[name] = { name, ...s }; cam.name ??= name; return stage; },
-    // [camera] also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
+    // also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping
     film(list) { reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
     use(name) { leaveWalk(); if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
     free() { leaveWalk(); cam = { mode: 'free' }; stage.onCamera?.('free'); },         // drag to orbit, from wherever the camera is now
-    // [walk] walk(at?): step into the set at puppet height. at: [x, z] to start somewhere particular; otherwise in front of what the camera was looking at.
+    // walk(at?): step into the set at puppet height. at: [x, z] to start somewhere particular; otherwise in front of what the camera was looking at.
     walk(at) {
       scene.updateMatrixWorld(true); walk.solid = [];
       const gather = (ob) => { if (ob.userData.backdrop || ob.userData.table || !ob.visible) return; if (ob.isMesh && !ob.isInstancedMesh) walk.solid.push(ob); ob.children.forEach(gather); };   // the set only: not the desk, the room or the painted sky
@@ -864,7 +864,7 @@ export function createStage(canvas, settings = {}) {
       U.prints.value = look.prints ? 1 : 0; U.colour.value = look.colour ? 1 : 0; U.fuzz.value = U.wax.value = look.fuzz ? 1 : 0;
       MATS.forEach((m) => { m.sheen = look.fuzz ? m.userData.sheen : 0; });
       key.castShadow = look.soft; if (gtao) gtao.enabled = look.soft;
-      renderer.shadowMap.needsUpdate = true;                                          // [performance]
+      renderer.shadowMap.needsUpdate = true;
     },
     size(w, h) { W = Math.max(2, w | 0); H = Math.max(2, h | 0); renderer.setPixelRatio(1); renderer.setSize(W, H, false); build(); },
     // Render the world at time t. The same t always gives the same picture.
@@ -872,19 +872,19 @@ export function createStage(canvas, settings = {}) {
       const n = Math.floor(t * o.fps + 1e-6);
       stage.t = look.twos ? n / o.fps : t;
       for (const f of ticks) f(stage.t);
-      renderer.shadowMap.needsUpdate = true;                                          // [performance] the puppets may have moved
+      renderer.shadowMap.needsUpdate = true;                                          // the puppets may have moved
       setCamera(stage.t); for (const f of lates) f(stage.t); applyMood(n); boilAll(n); draw();
     },
-    // [performance] Draw again without moving anything (a camera nudge, a benchmark).
+    // Draw again without moving anything (a camera nudge, a benchmark).
     redraw() { draw(); },
-    // [performance] stage.quality: the tier in use. setQuality('low' | 'medium' | 'high' | 'ultra') forces one.
+    // stage.quality: the tier in use. setQuality('low' | 'medium' | 'high' | 'ultra') forces one.
     get quality() { return { name: tierName, ...T, msaa: composer.msaa, adapt, auto }; },
     setQuality(name) {
       if (!TIERS[name]) throw new Error('claykit: no quality ' + name + '. Tiers: ' + Object.keys(TIERS).join(', '));
       tierName = name; T = TIERS[name]; low = stage.low = name === 'low'; adapt = 1; slow = 0;
       stage.fit(); stage.seek(stage.t);                                              // a rebuilt chain needs this frame's light and grade again
     },
-    fit() {   // [performance] the tier caps the pixel ratio and the pixel count; adapt shrinks it further on a struggling machine
+    fit() {   // the tier caps the pixel ratio and the pixel count; adapt shrinks it further on a struggling machine
       const f = q.get('size'), s = f && (FORMATS[f] ?? f.split('x').map(Number)), dpr = Math.min(devicePixelRatio || 1, T.dpr);
       const A = SHAPES[shape], W0 = innerWidth * dpr, H0 = innerHeight * dpr;
       const [w, h] = s || (A ? [Math.min(W0, H0 * A), Math.min(W0, H0 * A) / A] : [W0, H0]), k = Math.min(1, Math.sqrt(T.px / (w * h))) * adapt;
@@ -893,13 +893,13 @@ export function createStage(canvas, settings = {}) {
     play() {
       stage.playing = true;
       let last = performance.now(), shown = -1, drewAt = 0, skip = 3;
-      if (auto) {                                                                     // [performance] one timed frame says more than the GPU's name
+      if (auto) {                                                                     // one timed frame says more than the GPU's name
         const gl = renderer.getContext(), px = new Uint8Array(4), frame = () => { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
         frame(); const ms = frame(); auto = false; stage.probeMs = Math.round(ms);
         if (ms > 50 && T.rank > 0) stage.setQuality(T.rank > 1 ? 'medium' : 'low');
         else if (ms < 12 && tierName === 'medium') stage.setQuality('high');
       }
-      // [performance] Frames that keep missing 1/24 s shrink the picture a notch (never back up, so it cannot flicker
+      // Frames that keep missing 1/24 s shrink the picture a notch (never back up, so it cannot flicker
       // between sizes). Exports are unaffected: record() and capture.mjs never run this loop.
       const watch = (ms) => {
         if (skip > 0) { skip--; return; }
@@ -908,61 +908,62 @@ export function createStage(canvas, settings = {}) {
       };
       const loop = (now) => {
         raf = requestAnimationFrame(loop);
-        if (!stage.playing || !seen || document.hidden) { last = now; drewAt = 0; return; }   // [performance] nobody is looking: hold this clay frame
+        if (!stage.playing || !seen || document.hidden) { last = now; drewAt = 0; return; }   // nobody is looking: hold this clay frame
         if (drewAt) watch(now - drewAt);
         drewAt = 0;
-        const dt = Math.min(0.1, Math.max(0, now - last) / 1000); clock += dt; last = now;   // [performance] never backwards (headless Chrome can hand out older timestamps)
-        const stepped = cam.mode === 'walk' && stepWalk(dt);                            // [walk]
+        const dt = Math.min(0.1, Math.max(0, now - last) / 1000); clock += dt; last = now;   // never backwards (headless Chrome can hand out older timestamps)
+        const stepped = cam.mode === 'walk' && stepWalk(dt);
         const n = Math.floor(clock * o.fps);
         if (!look.twos || n !== shown) { shown = n; stage.seek(clock); stage.onFrame?.(n); drewAt = now; }
         else if (cam.mode === 'free' && controls.update()) { draw(); drewAt = now; }   // a drag stays smooth while the puppets hold their pose
-        else if (stepped) { setCamera(clock); draw(); drewAt = now; }                  // [walk] so does a walk
+        else if (stepped) { setCamera(clock); draw(); drewAt = now; }                  // so does a walk
       };
       raf = requestAnimationFrame(loop);
     },
-    // [performance] Free the GPU memory (geometry, materials, render targets) and stop. For pages that swap scenes.
+    // Free the GPU memory (geometry, materials, render targets) and stop. For pages that swap scenes.
     dispose() {
       stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); io.disconnect(); controls.dispose();
       composer.passes.forEach((p) => p.dispose?.()); composer.dispose();
       scene.traverse((ob) => { ob.geometry?.dispose(); [ob.material].flat().forEach((m) => m?.dispose()); if (ob.isLight || ob.isInstancedMesh) ob.dispose(); });
       key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
     },
-    // sound.ambience / cue / music / shot: sound laid out on film time (lib/clay-sound.js), made on first use       // [sound]
-    get sound() { return this._sound ??= soundFor(stage, () => reel, () => cam); },                            // [sound]
+    // sound.ambience / cue / music / shot: sound laid out on film time (lib/clay-sound.js), made on first use
+    get sound() { return this._sound ??= soundFor(stage, () => reel, () => cam); },
     // Film it: an H.264 MP4 Blob. 24 fps video with each clay frame held for two, like a real stop-motion print.
-    async record({ seconds = stage.duration, fps = 24, width = 1920, height = 1080, from = 0, onProgress, sound = true } = {}) {   // [sound] sound: false films it silent
+    // quality: 'final' (with samples) renders it the slow, photographic way; sound: false films it silent.
+    async record({ seconds = stage.duration, fps = 24, width = 1920, height = 1080, from = 0, onProgress, sound = true, quality, samples } = {}) {
       if (!('VideoEncoder' in window)) throw new Error('This browser cannot encode video. Use a recent Chrome or Edge.');
       const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs');
       const was = { playing: stage.playing, W, H, clock };
       stage.playing = false; width &= ~1; height &= ~1;
       let failed = null;
       try {
-        exporting = true; stage.size(width, height);                                 // [performance] full quality, whatever the live tier
-        const aud = sound && stage._sound?.active ? await stage._sound.track(seconds, from) : null;                  // [sound] null: exactly the silent path
-        const mux = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width, height, frameRate: fps }, ...(aud && { audio: aud.mux }), fastStart: 'in-memory' });   // [sound]
-        await aud?.encode(mux);                                                                                   // [sound] the whole track goes in first
+        exporting = true; stage.size(width, height);                                 // full quality, whatever the live tier
+        const aud = sound && stage._sound?.active ? await stage._sound.track(seconds, from) : null;                  // null: exactly the silent path
+        const mux = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width, height, frameRate: fps }, ...(aud && { audio: aud.mux }), fastStart: 'in-memory' });
+        await aud?.encode(mux);                                                                                   // the whole track goes in first
         const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => { failed = e; } });
         const conf = { codec: width * height > 2100000 ? 'avc1.640033' : 'avc1.64002a', width, height, bitrate: Math.round(width * height * 8), framerate: fps, avc: { format: 'avc' } };
         if (!(await VideoEncoder.isConfigSupported(conf)).supported) throw new Error(`This browser cannot encode ${width}x${height} video.`);
         enc.configure(conf);
         const total = Math.round(seconds * fps);
-        const fin = arguments[0]?.quality === 'final' ? (await import('./clay-final.js')).finalPass(stage, arguments[0].samples) : stage.final;   // [final] read from arguments so the signature stays as it was; useFinal() also counts
-        let held = null, heldN = -1;                                                       // [final] a clay frame held on twos is rendered once and reused
+        const fin = quality === 'final' ? (await import('./clay-final.js')).finalPass(stage, samples) : stage.final;   // useFinal() also counts
+        let held = null, heldN = -1;                                                       // a clay frame held on twos is rendered once and reused
         for (let i = 0; i < total; i++) {
-          const n = look.twos ? Math.floor((from + i / fps) * o.fps + 1e-6) : i;          // [final]
-          if (!fin) stage.seek(from + i / fps);                                            // [final]
-          else if (n !== heldN) { const k = stage.final; stage.final = fin; try { stage.seek(from + i / fps); } finally { stage.final = k; } held?.close(); held = new VideoFrame(canvas, { timestamp: 0 }); heldN = n; }   // [final]
-          const f = new VideoFrame(fin ? held : canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });   // [final]
+          const n = look.twos ? Math.floor((from + i / fps) * o.fps + 1e-6) : i;
+          if (!fin) stage.seek(from + i / fps);
+          else if (n !== heldN) { const k = stage.final; stage.final = fin; try { stage.seek(from + i / fps); } finally { stage.final = k; } held?.close(); held = new VideoFrame(canvas, { timestamp: 0 }); heldN = n; }
+          const f = new VideoFrame(fin ? held : canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
           enc.encode(f, { keyFrame: i % (fps * 2) === 0 }); f.close();
           if (failed) throw failed;
           onProgress?.((i + 1) / total);
           while (enc.encodeQueueSize > 4) await new Promise((r) => setTimeout(r, 4));
           if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0));
         }
-        held?.close(); if (fin !== stage.final) fin?.dispose();                                                   // [final]
+        held?.close(); if (fin !== stage.final) fin?.dispose();
         await enc.flush(); mux.finalize();
         return new Blob([mux.target.buffer], { type: 'video/mp4' });
-      } finally { exporting = false; stage.size(was.W, was.H); clock = was.clock; stage.playing = was.playing; stage.seek(clock); }   // [performance] exporting = false
+      } finally { exporting = false; stage.size(was.W, was.H); clock = was.clock; stage.playing = was.playing; stage.seek(clock); }   // exporting = false
     },
     // Numbers to check a frame against references/look.md.
     measure() {
@@ -986,9 +987,9 @@ export function createStage(canvas, settings = {}) {
     },
   };
   stage.fit();
-  const onResize = () => { if (stage.playing) { stage.fit(); stage.seek(clock); } };   // [performance] named, so dispose can remove it
+  const onResize = () => { if (stage.playing) { stage.fit(); stage.seek(clock); } };   // named, so dispose can remove it
   addEventListener('resize', onResize);
-  const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(canvas);   // [performance] scrolled away: stop drawing
+  const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(canvas);   // scrolled away: stop drawing
   return stage;
 }
 

@@ -182,10 +182,10 @@ export const wobble = (size = 1, { every = 0.8 } = {}) => (k, t, r) => {
 };
 
 /* ---------- coverage: a watchable film for one line ---------- */
-// coverage(stage, { hero, set, other, detail, prefix: '', film: true }) registers wide, medium, close, detail, top, orbit
-// (plus 'over' when other is given: over its shoulder toward the hero) and films them in that order, about 20 seconds.
-// A shot you already named (stage.shot('close', ...) before this call) is kept as yours.
-export function coverage(stage, { hero, set, other, detail, prefix = '', film = true } = {}) {
+// coverage(stage, { hero, set, other, detail, prefix: '', film: true, seconds }) registers wide, medium, close, detail, top, orbit
+// (plus 'over' when other is given: over its shoulder toward the hero) and films them in that order, about 20 seconds,
+// or `seconds` long in all. A shot you already named (stage.shot('close', ...) before this call) is kept as yours.
+export function coverage(stage, { hero, set, other, detail, prefix = '', film = true, seconds } = {}) {
   const hb = boxOf(stage, hero), hs = hb.getSize(new THREE.Vector3()), hc = hb.getCenter(new THREE.Vector3());
   const part = detail ?? new THREE.Box3(new THREE.Vector3(hc.x - hs.x * 0.3, hb.min.y + hs.y * 0.55, hc.z), new THREE.Vector3(hc.x + hs.x * 0.3, hb.max.y, hb.max.z));   // upper front: usually the face
   const around = hb.clone().expandByVector(new THREE.Vector3(hs.y * 2.5, 0, hs.y * 2.5)).intersect(setBox(stage));   // the hero and its neighbourhood
@@ -199,6 +199,8 @@ export function coverage(stage, { hero, set, other, detail, prefix = '', film = 
     ['orbit', () => frame(stage, hero, { fill: 0.5, from: 'front-left', height: 18, move: orbit(26) }), 4.5],
   ].filter(Boolean);
   for (const [n, make, sec] of list) if (!stage.shots[prefix + n]) stage.shot(prefix + n, { ...make(), seconds: sec });
-  if (film) stage.film(list.map(([n, , sec]) => ({ shot: prefix + n, seconds: stage.shots[prefix + n].seconds ?? sec })));
+  const cuts = list.map(([n, , sec]) => ({ shot: prefix + n, seconds: stage.shots[prefix + n].seconds ?? sec }));
+  const k = seconds ? seconds / cuts.reduce((a, c) => a + c.seconds, 0) : 1, fps = stage.options.fps;
+  if (film) stage.film(cuts.map((c) => ({ ...c, seconds: Math.max(1, Math.round(c.seconds * k * fps) / fps) })));   // whole clay frames, a second at least
   return list.map(([n]) => prefix + n);
 }

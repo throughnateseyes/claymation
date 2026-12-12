@@ -91,7 +91,7 @@ People have `.hands[0|1]`, `.body`, `.head`, `.hat`. Call `strike` and `throwAt`
 
 ```js
 import { toss } from './lib/claykit.js';
-import { beats, wobble } from './lib/clay-acting.js';
+import { beats, jiggle } from './lib/clay-acting.js';
 const ball = stage.add(model([{ ball: 0.13, color: '#f4f7ff' }], { mat: 'cotton' }));
 // [second the pose is reached, pose, options]. A channel a beat leaves out stays as it was.
 const duckAct = beats([[0, { duck: 0, mouth: 'smile' }],
@@ -105,7 +105,7 @@ stage.add(kid, (t) => {
   kid.throwAt(t, 2.5);                                  // winds up from 1.9, releases at 2.5, follows through
   toss(ball, [x0, 1.2, z0], [x1, 1.3, z1], t, 2.5, 0.7, 0.45);   // the ball: from, to, t, release time, seconds in the air, arc height. Hidden before and after
   other.strike(duckAct(t)); kid.strike(hitAct(t));
-  kid.hat.rotation.x = wobble(t, 3.2, 0.1);             // a loose part keeps going after the body stops. Keep it small
+  kid.hat.rotation.x = jiggle(t, 3.2, 0.1);             // a loose part keeps going after the body stops. Keep it small
 });
 kid.hold(lantern);                                      // once, while building: it now moves with the hand
 ```

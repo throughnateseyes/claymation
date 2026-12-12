@@ -15,7 +15,7 @@ import { model, wave } from './lib/claykit.js';
 import { usePalette, tone, put, crowd, stall, sign, house, lamp, lanterns, steam, person, dog, cat, bird, figure, crate } from './lib/clay-props.js';
 
 const P = usePalette({ leaf: '#2fa08a', wood: '#8a4c5c', wall: '#f0c49a', roof: '#e0507c' });
-export const settings = { radius: 8, thumb: 0.38, lens: 26, mood: 'dusk', duration: 12 };
+export const settings = { radius: 8, thumb: 0.38, lens: 26, mood: 'dusk' };
 
 export default function scene(stage) {
   // the table, a cobbled street running away from the camera, and the houses at the end

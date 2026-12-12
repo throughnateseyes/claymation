@@ -15,7 +15,7 @@ import { model, land, wave } from './lib/claykit.js';
 import { usePalette, put, crowd, spread, tree, bush, flower, rock, hill, cloud, sun, house, fence, bridge, boat, person, dog, bird } from './lib/clay-props.js';
 
 const P = usePalette({ sky: '#5fb6dc' });
-export const settings = { radius: 9, thumb: 0.45, lens: 26, mood: 'morning', duration: 12, exposure: 0.74 };
+export const settings = { radius: 9, thumb: 0.45, lens: 26, mood: 'morning', exposure: 0.74 };
 
 const river = (x, z) => Math.abs(z - 2.2 - Math.sin(x * 0.45) * 0.5);                   // distance from the river's middle
 const height = (x, z) => -0.4 + Math.min(1, river(x, z) / 1.3) * 0.45 + Math.max(0, -z - 4) * 0.25;

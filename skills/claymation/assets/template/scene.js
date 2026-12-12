@@ -3,7 +3,7 @@ import { model, scatter, buddy, rng, wave } from './lib/claykit.js';
 import { coverage } from './lib/clay-cameras.js';
 import { tabletop } from './lib/clay-table.js';
 
-export const settings = { radius: 6, thumb: 0.5, lens: 26, mood: 'morning', duration: 8 };
+export const settings = { radius: 6, thumb: 0.5, lens: 26, mood: 'morning' };   // the film below sets the length
 
 export default function scene(stage) {
   const r = rng(7);
@@ -44,6 +44,6 @@ export default function scene(stage) {
   stage.add(b);
 
   // cameras: six framed shots and a film, no coordinates to guess. Then the desk it all sits on (always last).
-  coverage(stage, { hero: b });
+  coverage(stage, { hero: b, seconds: 14 });
   tabletop(stage, { clutter: 0.6 });
 }

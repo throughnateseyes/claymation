@@ -19,7 +19,7 @@ FORMAT    reel and 1080p
 import { tabletop } from './lib/clay-table.js';
 import { THREE, model, scatter, wave, smooth, bump, popIn, squash, rng, lerp, toss } from './lib/claykit.js';
 import { physics, lob, burst } from './lib/clay-physics.js';
-import { beats, wobble } from './lib/clay-acting.js';
+import { beats, jiggle } from './lib/clay-acting.js';
 import { usePalette, put, tone, tree as treeProp, house, shop, lamp, lanterns, bench, stall, figure, person, crowd, steam, snow, snowman } from './lib/clay-props.js';
 import { frame, establishing, orbit, pushIn, dolly, overShoulder } from './lib/clay-cameras.js';
 
@@ -131,8 +131,8 @@ export default function scene(stage) {
     kA.throwAt(u, 0.7);                                             // A throws; it sails over B, who ducks
     kB.strike(actB(u)); kB.throwAt(u, 2.5);                         // B throws back and hits A on the hat at 3.2
     kA.strike(actA(u));
-    kA.head.rotation.z = wobble(u, 3.5, 0.3, 1.0, 2.5);            // shakes the snow off
-    kA.hat.rotation.x = wobble(u, 3.2, 0.1, 0.8, 2); kB.hat.rotation.x = wobble(u, 1.0, 0.08, 0.6, 2) + wobble(u, 1.78, 0.08, 0.7, 2);   // loose parts keep going after the body stops. Small, or the band slides over the eyes
+    kA.head.rotation.z = jiggle(u, 3.5, 0.3, 1.0, 2.5);            // shakes the snow off
+    kA.hat.rotation.x = jiggle(u, 3.2, 0.1, 0.8, 2); kB.hat.rotation.x = jiggle(u, 1.0, 0.08, 0.6, 2) + jiggle(u, 1.78, 0.08, 0.7, 2);   // loose parts keep going after the body stops. Small, or the band slides over the eyes
     popIn(cap, u, 3.2, 0.25); if (u > 4.75) cap.scale.setScalar(Math.max(0.001, 1 - smooth(4.75, 4.95, u)));
     flight.play(u); toss(b2, hB, hitA, u, 2.5, 0.7, 0.45);
     bits.place((it, i) => crumbs.at(i, u));
@@ -175,7 +175,7 @@ export default function scene(stage) {
     sm.tick(t); kC.tick(t); kD.tick(t); kE.tick(t);
     // the head is tossed at 0.8 and lands at 1.2; the carrot at 2.2; the face wakes at 2.6; the hat is tossed at 3.4 and lands at 3.75
     kC.strike(actC(u)); kD.strike(actD(u));
-    kC.hat.rotation.x = wobble(u, 0.7, 0.08, 0.6, 2) + wobble(u, 4.05, 0.1, 0.8, 2.5); kD.hat.rotation.x = wobble(u, 3.3, 0.08, 0.6, 2) + wobble(u, 4.2, 0.1, 0.8, 2.5);
+    kC.hat.rotation.x = jiggle(u, 0.7, 0.08, 0.6, 2) + jiggle(u, 4.05, 0.1, 0.8, 2.5); kD.hat.rotation.x = jiggle(u, 3.3, 0.08, 0.6, 2) + jiggle(u, 4.2, 0.1, 0.8, 2.5);
     head.scale.setScalar(1); head.position.set(...(u < 0.8 ? held(kC, sm, null, 0.2) : hop(headUp, HEAD, between(0.8, 1.2, u), 0.2)));
     squash(head, 0.22 * bump(1.16, 1.22, 1.26, 1.5, u)); if (u < 4) head.rotation.z = 0;
     popIn(head.carrot, u, 2.2, 0.3); popIn(head.eyes, u, 2.6, 0.35);

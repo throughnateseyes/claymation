@@ -71,7 +71,7 @@ The kit warms and slightly lifts everything. Author a step darker and more satur
 | `focus` | 1 | Lens blur: 0 is sharp, 1.5 is dreamy |
 | `centre` | [0, 0, 0] | What the sun aims at |
 | `haze` | 3x and 10x radius | `[near, far]` distance fade |
-| `duration` | 12 | Seconds, when there is no film |
+| `duration` | 12 | Seconds, when there is no film. A film sets its own length: the sum of its cuts |
 | `fps` | 12 | Clay frames a second |
 
 ## Night and lamps

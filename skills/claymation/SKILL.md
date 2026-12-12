@@ -7,9 +7,9 @@ description: >-
   browser with three.js and films itself to MP4 at any size (16:9, vertical Reel, square, 4K). Use whenever something
   should look or move like clay, claymation, plasticine, stop-motion, a clay diorama or a miniature handmade world, or
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
-compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome or Edge, and nothing else.
+compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # Claymation
@@ -105,6 +105,9 @@ people, cats, dogs, cars, food) at one line each. Sculpt by hand only the hero a
 
 ### 4. Build the hero first, then look
 
+First open the one or two pictures in `references/gallery.md` closest to the brief: finished scenes with what was
+asked and why they work. Aim for their density, colour count and hero size, not their subject.
+
 Build the hero object and ground, set one shot, and photograph it before adding anything else:
 
 ```
@@ -132,7 +135,7 @@ and films.
 
 - **Hero first, even from a starter.** Photograph the hero alone before filling the world.
 - **Cameras: never guess coordinates.** `import { coverage, frame } from './lib/clay-cameras.js'` and call
-  `coverage(stage, { hero })` at the end of `scene()` for six framed shots and a film. Adjust with
+  `coverage(stage, { hero, seconds: 14 })` at the end of `scene()` for six framed shots and a 14-second film. Adjust with
   `frame(stage, obj, { fill, from, height })` and the named angles and moves.
 - **The table.** Unless the world should feel endless, end `scene()` with `tabletop(stage, { clutter: 0.6 })` from
   `lib/clay-table.js`: the set gets an edge, a real desk, a soft room and the shots `bts` and `desk-level`.
@@ -162,7 +165,7 @@ node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it wi
 node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
 ```
 
-Look at the sheet, not at a pile of stills. Ask, in this order:
+Look at the sheet, not at a pile of stills, next to the closest picture in `references/gallery.md`. Ask, in this order:
 
 - Can a stranger name the subject in two seconds?
 - Does it look photographed and tabletop-small? If not, check the laws in order.
@@ -218,6 +221,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 
 | File | When |
 |---|---|
+| `references/gallery.md` | Before sculpting and when judging: six finished scenes, what was asked, why they work |
 | `references/look.md` | The frame looks like plastic, flat, washed out or full-size; a mood of your own; knitted clothes, cotton snow |
 | `references/photos.md` | There are reference photos: reading them, colours, a shot per photo, comparing |
 | `references/props.md` | Always, before sculpting: the ready-made props and their options |

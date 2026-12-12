@@ -88,9 +88,9 @@ export function panel(stage, { save, extra } = {}) {
     } catch (e) { console.warn(e); rec.textContent = 'Could not save video'; setTimeout(() => { rec.textContent = 'Save video'; }, 3000); }
     rec.disabled = false;
   };
-  // sound on/off: browsers keep a page quiet until it is clicked, so the first click anywhere starts it            // [sound]
-  const snd = stage.sound?.active ? el('button', { type: 'button' }) : null;                                     // [sound]
-  if (snd) { const show = () => { snd.textContent = stage.sound.playing ? 'Sound on' : 'Sound off'; snd.setAttribute('aria-pressed', String(stage.sound.playing)); }; snd.onclick = () => { stage.sound.toggle(); show(); }; stage.sound.onChange(show); show(); }   // [sound]
+  // sound on/off: browsers keep a page quiet until it is clicked, so the first click anywhere starts it
+  const snd = stage.sound?.active ? el('button', { type: 'button' }) : null;
+  if (snd) { const show = () => { snd.textContent = stage.sound.playing ? 'Sound on' : 'Sound off'; snd.setAttribute('aria-pressed', String(stage.sound.playing)); }; snd.onclick = () => { stage.sound.toggle(); show(); }; stage.sound.onChange(show); show(); }
   const glb = el('button', { type: 'button', textContent: 'Save 3D model' });
   glb.onclick = async () => {
     glb.disabled = true; glb.textContent = 'Packing the model';
@@ -103,7 +103,7 @@ export function panel(stage, { save, extra } = {}) {
     glb.disabled = false;
   };
   const view = el('div', { className: 'cp-view' }, cams, frameAs, mood);
-  const act = el('div', { className: 'cp-do' }, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));   // [sound]
+  const act = el('div', { className: 'cp-do' }, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
   const more = el('button', { type: 'button', className: 'cp-more', textContent: 'More' }), openMore = (on) => { act.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); padEl.classList.toggle('cp-under', on); };
   openMore(false); more.onclick = () => openMore(!act.classList.contains('open'));
   act.addEventListener('click', (e) => { if (e.target.closest('button')) openMore(false); }); act.addEventListener('change', () => openMore(false));

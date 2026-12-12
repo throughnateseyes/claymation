@@ -1,36 +1,22 @@
-// A clay palette from reference photos. Needs only Node 22+ and Chrome or Edge (its canvas decodes the pictures).
+// A clay palette from reference photos. Needs only Node 22+ and Chrome, Edge or Chromium (its canvas decodes the pictures).
 //
 //   node palette.mjs <image> [image ...]          JPEG, PNG, WebP or GIF
 //
 // Prints a small JSON: 6 to 9 clay-friendly hexes (saturation and lightness pushed into clay range; black, white and grey
 // become ink, cream and stone), suggested roles (ground, lead, accent, counter, neutrals), a rough guess at the light
 // (warmth, side, mood) and one line per image of what dominates it. It is a starting point: check it against the photo.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+import { launch } from './chrome.mjs';
 
 const files = process.argv.slice(2);
 if (!files.length) { console.error('usage: node palette.mjs <image> [image ...]'); process.exit(2); }
 const MIME = { '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp', '.gif': 'gif' };
 for (const f of files) if (!fs.existsSync(f) || !MIME[path.extname(f).toLowerCase()]) { console.error('not a JPEG, PNG, WebP or GIF file: ' + f); process.exit(2); }
-const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && fs.existsSync(p));
-if (!chrome) { console.error('Chrome or Edge not found. Set the CHROME environment variable to its path.'); process.exit(2); }
-
 /* ---------- decode every picture to a small RGB grid in headless Chrome ---------- */
 async function decode(list) {
-  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'clay-pal-'));
-  const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = await launch({ gpu: false }), { run } = chrome;
   try {
-    const ws = await new Promise((ok, no) => { let b = ''; proc.stderr.on('data', (d) => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); setTimeout(() => no(new Error('Chrome did not start')), 20000).unref(); });
-    let page;
-    for (let i = 0; i < 40 && !page; i++) { page = (await (await fetch(`http://127.0.0.1:${new URL(ws).port}/json`)).json()).find((t) => t.type === 'page'); if (!page) await new Promise((r) => setTimeout(r, 100)); }
-    const sock = new WebSocket(page.webSocketDebuggerUrl); await new Promise((ok) => { sock.onopen = ok; });
-    let id = 0; const waiting = new Map();
-    sock.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); } };
-    const run = (expression) => new Promise((ok, no) => { waiting.set(++id, { ok, no }); sock.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); })
-      .then((r) => { if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; });
     const out = [];
     for (const f of list) {
       const url = `data:image/${MIME[path.extname(f).toLowerCase()]};base64,${fs.readFileSync(f).toString('base64')}`;
@@ -44,11 +30,9 @@ async function decode(list) {
         return { w, h, rgb: btoa(s) };
       })()`).catch((e) => { throw new Error(`could not read ${f}: ${e.message.split('\n')[0]}`); }));
     }
-    sock.close();
     return out.map((o) => ({ w: o.w, h: o.h, rgb: Buffer.from(o.rgb, 'base64') }));
   } finally {
-    proc.kill(); await new Promise((r) => setTimeout(r, 300));
-    try { fs.rmSync(prof, { recursive: true, force: true }); } catch { /* Chrome may still hold a file */ }
+    await chrome.close();
   }
 }
 
@@ -173,7 +157,9 @@ if (best) {
   if (near >= 0) { accent.top = pal[near].top; accent.bottom = pal[near].bottom; pal[near] = accent; } else pal.push(accent);
 }
 const ground = pal.filter((s) => s !== accent).sort((a, b) => b.bottom - a.bottom)[0];
-const sky = pal.filter((s) => s !== accent && s !== ground && s.top / s.share > 0.45 && (s.hsl[2] >= 0.5 || lights.some((l) => l.mood === 'night')))   // a pale band at the top, or any band at night.sort((a, b) => b.top - a.top)[0];
+// the sky: a pale band at the top, or any band at night
+const sky = pal.filter((s) => s !== accent && s !== ground && s.top / s.share > 0.45 && (s.hsl[2] >= 0.5 || lights.some((l) => l.mood === 'night')))
+  .sort((a, b) => b.top - a.top)[0];
 const lead = pal.filter((s) => s.kind === 'colour' && ![accent, ground, sky].includes(s)).slice(0, 3);
 const counter = pal.find((s) => s.kind === 'colour' && ![accent, ground, sky, ...lead].includes(s) && lead[0] && hueGap(s.hsl[0], lead[0].hsl[0]) > 100);
 const add = (h, kind) => { const c = rgbOf(...h); if (!pal.some((s) => dE(s.lab, lab(...c)) < 11)) pal.push({ hex: hex(c), lab: lab(...c), kind, share: 0, hsl: h, added: true }); };

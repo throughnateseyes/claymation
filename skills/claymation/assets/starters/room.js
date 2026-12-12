@@ -15,7 +15,7 @@ import { model, wave, smooth } from './lib/claykit.js';
 import { usePalette, tone, move, put, make, window, door, sign, table, chair, bowl, cup, bread, fruit, bush, lamp, steam, person, cat, bird } from './lib/clay-props.js';
 
 const P = usePalette({ wall: '#f3d9b8', wood: '#c98b62' });
-export const settings = { radius: 6, thumb: 0.32, lens: 26, mood: 'golden', sun: 110, duration: 10 };
+export const settings = { radius: 6, thumb: 0.32, lens: 26, mood: 'golden', sun: 110 };
 
 export default function scene(stage) {
   // floor boards, two walls, a skirting board
