@@ -132,7 +132,34 @@ and the old `pos`, `tgt`, `focus`, `to` (a straight slow move), `tall` still wor
 averages them: real lens blur, soft lamp shadows, clean edges. For the delivered stills and video, not while iterating.
 16 samples is clean, 32 for video, 64 for close-up stills; a 4 s 1080p clip at 32 takes about three times as long.
 It helps most on close-ups with depth and barely changes wide, flat-lit shots.
+
 In code: `stage.record({ quality: 'final', samples: 32 })`, `await stage.still({ samples: 64 })`.
+
+### Bounce light
+
+Light bounces off the clay onto its neighbours, traced on the GPU once per clay frame: glowing lumps light what is
+near them (lanterns warm the stall, a lit window spills onto the street), a red awning tints what is under it, and
+undersides pick up the ground's colour. It shows most at night and under lamps; in flat daylight it is subtle.
+Final renders always trace it, and it adds little time: only what moves is repacked each frame, the tracer works on
+coarse stand-ins for each shape, and it times itself and traces fewer rays on a slow GPU instead of slowing down.
+The live page traces a lighter version on desktop GPUs (quality high and ultra).
+
+Strength: `settings.bounce` (default 1; 0 is off, 2 is double), the Bounce light slider in "Take it apart" (saved in
+`director.json`), or `--bounce N` on one render, which wins over both. In code: `stage.setBounce(1.5)`.
+
+## The Director
+
+The page has a Director button: a drawer with the film as a strip of cuts and their pictures. The user can scrub,
+drag a cut's right edge to retime it, drag a cut to reorder it, and for the chosen cut change its shot, length, lens
+and camera move (as written, locked off, push in, pull back, orbit, crane, slide), Reframe it by dragging the camera,
+split it at the playhead, add or delete cuts. Undo, redo, and "Back to the script".
+
+Edits never change `scene.js`. They are saved as `director.json` in the project (by `serve.mjs`; a static host keeps
+them in that browser) and applied over the film every time the page loads, so `check`, `storyboard`, `clip`, `cuts`
+and `bundle.mjs` all use them. When a project has `director.json`, the user has directed the film by hand: read it
+before changing the film in `scene.js`, and keep their cuts unless asked. Each cut is `{ shot, seconds, of }` (`of`:
+which cut of the scene's own film it came from) plus whatever they changed: `pos`, `tgt`, `to`, `tall`, `lens`, `move`.
+Deleting `director.json` goes back to the film in `scene.js`.
 
 ## Sizes
 

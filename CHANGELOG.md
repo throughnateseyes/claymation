@@ -1,5 +1,26 @@
 # Changes
 
+## 0.8.0 (2026-12-12)
+
+**The Director**
+- A Director button on every page opens a timeline drawer: the film as a strip of cuts with their pictures, a
+  playhead to scrub, and for the chosen cut its shot, length, lens and camera move. Drag a cut's edge to retime it,
+  drag a cut to reorder, Reframe a cut by dragging the camera, split, add, delete. Undo, redo, back to the script.
+- Edits are saved as `director.json` beside the scene (`serve.mjs` writes it; a static host keeps it in that browser)
+  and applied over `scene.js`'s film on every load, so captures, storyboards and `bundle.mjs` use them.
+
+**Bounce light**
+- Final renders trace light bouncing between the clay on the GPU: lanterns warm what is near them, an awning tints
+  what is under it, undersides pick up the ground. It replaces the old even "ground" fill in those renders.
+- Fast enough to leave on: only moving pieces are repacked each frame, the tracer uses coarse stand-ins for each
+  shape and reads the key's shadow map instead of tracing shadow rays, and it times itself and traces less on a slow
+  GPU. A 6 s night-market Reel at `--final 16` takes about 22 s to render, against about 16 s without bounce.
+- The live page shows it on desktop GPUs, with a Bounce light slider in "Take it apart" (saved with the Director's
+  edits). `settings.bounce`, `stage.setBounce()` and `capture.mjs --bounce N` set it too.
+
+**Fixes**
+- Final renders: the key light's soft shadow now moves with each sample (it was drawn once, so shadows stayed hard).
+
 ## 0.7.0 (2026-12-12)
 
 **Rain that reads**

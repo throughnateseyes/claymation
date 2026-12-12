@@ -13,6 +13,7 @@ export const PARTS = [
   ['flicker', 'Light flicker', 'Off: perfectly steady lamps and tripod'],
   ['grain', 'Film grain', 'Off: clean and digital'],
 ];
+// The Director (clay-director.js) opens from here: a timeline to retime, reorder and reframe the film's cuts.
 // One row: what you are looking at on the left (camera, frame, time of day), what you can do on the right.
 // On a narrow screen the right side folds into a More button, so it never wraps to a second row.
 const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
@@ -34,6 +35,8 @@ const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:
 .cp-hint{display:inline-block;margin-bottom:8px;padding:8px 12px;border-radius:12px;background:#352a40e6;color:#fffaf3;font-weight:400}
 .cp-pad{position:fixed;right:20px;bottom:76px;z-index:5;width:112px;height:112px;border-radius:50%;background:#fffaf3aa;box-shadow:0 4px 14px #35204a33;touch-action:none;cursor:grab}
 .cp-pad i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#352a40;pointer-events:none}
+.cp-slide{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;padding:6px 8px 10px;margin-bottom:6px;border-bottom:1px solid #35204a14}
+.cp-slide small{grid-column:1/-1}.cp-box .cp-slide input{grid-column:1/-1;width:100%;height:24px;accent-color:#7a5cff;margin:2px 0}.cp-slide output{font-variant-numeric:tabular-nums;color:#6d6078}
 .cp[hidden],.cp [hidden],.cp-pad[hidden]{display:none!important}
 @media (max-width:940px){.cp-pad.cp-under{visibility:hidden}}`;
 
@@ -51,6 +54,14 @@ export function panel(stage, { save, extra } = {}) {
     box.append(el('label', {}, c, el('span', {}, name, el('small', { textContent: off }))));
     return [k, c];
   });
+  // Bounce light: how much light the clay throws back onto its neighbours. Saved with the Director's edits.
+  const bIn = el('input', { type: 'range', min: 0, max: 3, step: 0.1, value: stage.bounce }), bOut = el('output');
+  bIn.setAttribute('aria-label', 'Bounce light');
+  const bShow = () => { const v = +bIn.value; bOut.textContent = v === 0 ? 'Off' : v === 1 ? '1× natural' : v.toFixed(1).replace(/\.0$/, '') + '×'; };
+  bIn.oninput = () => { bShow(); stage.setBounce(+bIn.value); stage.direction = { ...stage.direction, bounce: +bIn.value }; import('./clay-director.js').then((m) => m.remember(stage)); };
+  bShow();
+  box.prepend(el('div', { className: 'cp-slide' }, el('span', {}, 'Bounce light'), bOut, bIn,
+    el('small', { textContent: stage.bounceLive ? 'Light thrown back off the clay onto its neighbours. Saved with the scene, so final videos match.' : 'Light thrown back off the clay onto its neighbours. This device skips it in the live view; final videos show it.' })));
   const all = el('button', { type: 'button', textContent: 'Switch everything off' });
   all.onclick = () => { const on = boxes.some(([, c]) => !c.checked); boxes.forEach(([k, c]) => { c.checked = on; stage.set(k, on); }); all.textContent = on ? 'Switch everything off' : 'Put it all back'; };
   box.append(all);
@@ -102,8 +113,15 @@ export function panel(stage, { save, extra } = {}) {
     } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
     glb.disabled = false;
   };
+  // Director: the panel steps aside while it is open
+  const dir = Object.keys(stage.shots).length ? el('button', { type: 'button', textContent: 'Director' }) : null;
+  if (dir) dir.onclick = async () => {
+    box.hidden = true; apart.setAttribute('aria-expanded', 'false'); root.hidden = true; padEl.hidden = true; directing = true;
+    (await import('./clay-director.js')).director(stage, { onClose: () => { directing = false; root.hidden = false; padEl.hidden = !stage.walking; dir.focus(); } });
+  };
+  let directing = false;
   const view = el('div', { className: 'cp-view' }, cams, frameAs, mood);
-  const act = el('div', { className: 'cp-do' }, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
+  const act = el('div', { className: 'cp-do' }, ...(dir ? [dir] : []), apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
   const more = el('button', { type: 'button', className: 'cp-more', textContent: 'More' }), openMore = (on) => { act.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); padEl.classList.toggle('cp-under', on); };
   openMore(false); more.onclick = () => openMore(!act.classList.contains('open'));
   act.addEventListener('click', (e) => { if (e.target.closest('button')) openMore(false); }); act.addEventListener('change', () => openMore(false));
@@ -111,6 +129,6 @@ export function panel(stage, { save, extra } = {}) {
   seat(); phone.addEventListener('change', seat);
   bar.append(view, act, more);
   root.append(box, hint, bar); document.body.append(root, padEl);
-  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
+  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body && !directing) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
   return root;
 }

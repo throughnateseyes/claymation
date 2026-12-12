@@ -8,6 +8,7 @@
 // Use: stage.record({ quality: 'final', samples: 32 }), await stage.still({ samples: 64 }), or useFinal(stage, { samples }).
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { bounce as tracer } from './clay-bounce.js';
 
 const LAMP = 0.04;                                                                // key light radius, as a share of its distance
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
@@ -17,8 +18,10 @@ const disc = (u, v) => { const r = Math.sqrt(u), a = v * Math.PI * 2; return [r 
 const quadVS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
 // finalPass(stage, samples): a render function to put in stage.final (draw() calls it instead of the composer).
-export function finalPass(stage, samples = 32) {
+export function finalPass(stage, samples = 32, { bounce = stage.bounce ?? 1 } = {}) {
   const N = Math.max(1, samples | 0), { renderer, camera } = stage;
+  let traced = null;                                                              // the bounce tracer arrives once its library has loaded: await render.ready
+  const ready = bounce > 0 ? tracer(stage, { strength: bounce }).then((t) => { traced = t; }, (e) => console.warn('clay-final: no bounce light (' + e.message + ')')) : Promise.resolve();
   const target = () => new THREE.WebGLRenderTarget(2, 2, { type: THREE.FloatType, depthBuffer: false });
   let acc = [target(), target()];
   const add = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -47,6 +50,10 @@ export function finalPass(stage, samples = 32) {
     camera.updateMatrixWorld(); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
     kd.subVectors(keyPos, key.target.position); const kr = kd.length() * LAMP; kd.normalize();
     ka.set(0, 1, 0).cross(kd).normalize(); kb.crossVectors(kd, ka);
+    traced?.update();                                                                // light bounced off the clay: traced once a frame, shared by every sample
+    // The live view fakes bounce with one even ground colour on everything facing down; the traced bounce replaces it.
+    const { hemi } = stage.rig, ground = hemi?.groundColor.clone();
+    if (traced && hemi) hemi.groundColor.multiplyScalar(0);
     passes.forEach((p, i) => { p.enabled = on[i] && pre.includes(p); });
     composer.renderToScreen = false;
     try {
@@ -58,6 +65,7 @@ export function finalPass(stage, samples = 32) {
         e[8] -= e[0] * lx * A / d - 2 * jx / W; e[9] -= e[5] * ly * A / d - 2 * jy / H;
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         key.position.copy(keyPos).addScaledVector(ka, sx * kr).addScaledVector(kb, sy * kr);
+        renderer.shadowMap.needsUpdate = true;                                       // the lamp moved, so its shadow must too (it is only redrawn on request)
         composer.render();
         const m = add.material.uniforms;
         m.tA.value = acc[0].texture; m.tB.value = composer.readBuffer.texture; m.uK.value = i ? 1 : 0; m.uW.value = 1 / N;
@@ -66,6 +74,8 @@ export function finalPass(stage, samples = 32) {
     } finally {
       camera.position.copy(pos); camera.updateMatrixWorld(); camera.projectionMatrix.copy(proj); camera.projectionMatrixInverse.copy(proj).invert();
       key.position.copy(keyPos); bu.aperture.value = ap[0]; bu.maxblur.value = ap[1];
+      renderer.shadowMap.needsUpdate = true;
+      traced?.off(); if (ground) hemi.groundColor.copy(ground);
     }
     // The average goes through bloom, tone and grade once, exactly as a live frame does.
     copy.material.uniforms.tA.value = acc[0].texture; renderer.setRenderTarget(composer.readBuffer); copy.render(renderer);
@@ -74,21 +84,23 @@ export function finalPass(stage, samples = 32) {
     composer.render();
     passes.forEach((p, i) => { p.enabled = on[i]; });
   }
-  render.samples = N;
-  render.dispose = () => { acc.forEach((t) => t.dispose()); add.dispose(); copy.dispose(); add.material.dispose(); copy.material.dispose(); };
+  render.samples = N; render.ready = ready;
+  render.dispose = () => { traced?.dispose(); acc.forEach((t) => t.dispose()); add.dispose(); copy.dispose(); add.material.dispose(); copy.material.dispose(); };
   return render;
 }
 
 // useFinal(stage, { samples }): every frame drawn from now on is final quality (samples 0 switches it off).
-export function useFinal(stage, { samples = 32 } = {}) {
+export async function useFinal(stage, { samples = 32, bounce } = {}) {
   stage.final?.dispose?.();
-  stage.final = samples > 0 ? finalPass(stage, samples) : null;
+  stage.final = samples > 0 ? finalPass(stage, samples, { bounce }) : null;
+  await stage.final?.ready;
   return stage;
 }
 
 // still(stage, { samples, width, height, t, type, quality }): one final-quality picture as a Blob (PNG by default).
 export async function still(stage, { samples = 64, width, height, t = stage.t, type = 'image/png', quality = 0.95 } = {}) {
   const c = stage.renderer.domElement, was = [c.width, c.height], fin = finalPass(stage, samples), keep = stage.final;
+  await fin.ready;
   try {
     if (width && height) stage.size(width, height);
     stage.final = fin; stage.seek(t);

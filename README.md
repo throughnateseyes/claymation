@@ -138,7 +138,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 
 | You ask for | You get |
 |---|---|
-| A scene | A page you drag around, with cameras, time of day and "Take it apart" switches |
+| A scene | A page you drag around, with cameras, time of day, "Take it apart" switches and a Director to retime and reframe the film |
 | A film | An MP4 at 16:9, vertical Reel, square or 4K, with synthesised sound, cut from several camera angles |
 | Stills | Photographic stills with real lens blur |
 | Something to share | One HTML file with the whole scene inside |
@@ -159,8 +159,10 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-cameras.js` | Auto-framing, named angles, camera moves, and a whole film in one call |
 | `assets/lib/clay-sound.js` | Synthesised ambience, clay sound effects and music, mixed into the video |
 | `assets/lib/clay-final.js` | Slow, photographic export: real lens blur and soft lamp shadows |
+| `assets/lib/clay-bounce.js` | Bounce light, ray traced on the GPU under the clay shader: always in final renders, live on desktop GPUs |
 | `assets/lib/clay-export.js` | Saves the scene as a .glb 3D model |
-| `assets/lib/clay-panel.js` | The on-page controls, including "Take it apart" |
+| `assets/lib/clay-panel.js` | The on-page controls, including "Take it apart" and the Bounce light slider |
+| `assets/lib/clay-director.js` | The Director: a timeline drawer to retime, reorder and reframe the film's cuts, saved as director.json |
 | `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle |
 | `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
 | `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
@@ -188,8 +190,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 The packaging idea (laws, a spec, references read on demand, a fixed harness with one replaceable scene file) follows
 the [papercraft](https://github.com/xikhar/papercraft) skill. The code, the writing and the look are new.
 
-Scenes load [three.js](https://threejs.org) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) from a CDN. Both
-are MIT licensed.
+Scenes load [three.js](https://threejs.org) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) from a CDN, and final
+renders load [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) to trace bounce light. All are MIT licensed.
 
 ## Licence
 

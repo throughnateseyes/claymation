@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
 ---
 
 # Claymation
@@ -199,11 +199,14 @@ say go. Hands-off: render straight away.
 - **A loop for a README or a message:** `capture.mjs my-scene gif=5,10 --size 1120x630 --width 560 --final 16` writes a
   looping GIF (5 seconds from second 10), for places where video does not play by itself. About 1 MB a second at 560 wide.
 - **Video:** `node <this skill>/scripts/capture.mjs my-scene clip --size reel --final 32` (`--final` is the slow, photographic
-  quality: real lens blur and soft lamp shadows. Use it for the deliverable only. On a desktop GPU it takes about as long as the film runs.)
+  quality: real lens blur, soft lamp shadows, and light traced as it bounces between the clay. Use it for the deliverable only: it takes several times as long as the film runs.)
 - **Always, the scene itself:** `node <this skill>/scripts/bundle.mjs my-scene my-scene.html` packs it into one file that
   opens in any browser (three.js still loads from the web). Hand it over with whatever else was asked, film included,
   and say the live page from step 4 is still open. The page has cameras, Walk inside, Drag to look, frame shape (wide,
-  phone, square), time of day, "Take it apart" switches and Save video in the shape on screen. Press H to hide the controls.
+  phone, square), time of day, "Take it apart" switches with a Bounce light slider, Save video in the shape on screen,
+  and the Director: a timeline drawer where the user retimes, reorders and reframes the cuts. Press H to hide the controls.
+  Their edits land in `my-scene/director.json` and every render uses them; read it before changing the film (see
+  `references/motion-and-film.md`, "The Director").
 - **To put it online:** copy the project folder, or that one file, to any static host.
 - **3D model:** `node <this skill>/scripts/capture.mjs my-scene glb` writes a .glb for Blender or a game engine (shape,
   colours and cameras; the clay finish stays in the kit).

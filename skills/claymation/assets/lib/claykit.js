@@ -68,7 +68,10 @@ export function noise(x, y = 0, z = 0, s = 0) {
 export const fbm = (x, y, z, s = 0) => noise(x, y, z, s) * 0.62 + noise(x * 2.03, y * 2.03, z * 2.03, s + 7) * 0.28 + noise(x * 4.1, y * 4.1, z * 4.1, s + 13) * 0.1;
 
 /* ---------- shared look controls: every clay material reads these ---------- */
-const U = { prints: { value: 1 }, colour: { value: 1 }, fuzz: { value: 1 }, wax: { value: 1 }, thumb: { value: 0.6 }, amb: { value: 1 } };
+const U = { prints: { value: 1 }, colour: { value: 1 }, fuzz: { value: 1 }, wax: { value: 1 }, thumb: { value: 0.6 }, amb: { value: 1 },
+  bounce: { value: null }, bouncePos: { value: null }, bounceOn: { value: 0 }, bounceVP: { value: new THREE.Matrix4() }, bounceRes: { value: new THREE.Vector2(1, 1) } };
+// Light bounced off nearby clay, traced by clay-bounce.js for final renders: it sets these, and every clay surface adds it.
+export const bounceLight = { tex: U.bounce, pos: U.bouncePos, on: U.bounceOn, vp: U.bounceVP, res: U.bounceRes };
 const MATS = new Map();
 const GLOWS = new Set();
 
@@ -281,6 +284,8 @@ const GLSL = /* glsl */`
 varying vec3 vClay, vAxis;
 varying float vWeld;
 uniform float uBump, uPrints, uColour, uFuzz, uWax, uThumb, uAmb, uKnit;   // uKnit: 1 on knitted wool (hats, scarves, jumpers)
+varying vec3 vBW;                                                              // world position, for the traced bounce light
+uniform sampler2D uBounce, uBouncePos; uniform float uBounceOn; uniform mat4 uBounceVP; uniform vec2 uBounceRes;
 float cHash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec3 cHash3(vec3 p){ return fract(sin(vec3(dot(p, vec3(127.1,311.7,74.7)), dot(p, vec3(269.5,183.3,246.1)), dot(p, vec3(113.5,271.9,124.6)))) * 43758.5453); }
 float cNoise(vec3 p){
@@ -328,7 +333,8 @@ vec3 cPerturb(vec3 sp, vec3 sn, float h, float fd){
 }
 `;
 function compileClay(sh) {
-  Object.assign(sh.uniforms, { uKnit: this.userData.knit, uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb });
+  Object.assign(sh.uniforms, { uKnit: this.userData.knit, uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb,
+    uBounce: U.bounce, uBouncePos: U.bouncePos, uBounceOn: U.bounceOn, uBounceVP: U.bounceVP, uBounceRes: U.bounceRes });
   // prints are measured in world units, so a thumbprint is the same size on a pebble and on a tower
   sh.vertexShader = GLSL + 'attribute vec3 clayAxis;\nattribute vec2 clayWeld;\n' + sh.vertexShader.replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
     vec3 cs = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)), co = vec3(0.);
@@ -337,7 +343,12 @@ function compileClay(sh) {
       co = vec3(float(gl_InstanceID % 97) * 3.71);
     #endif
     vClay = transformed * cs + co;
-    vAxis = clayAxis; vWeld = clayWeld.x;                                        // [realism] real relief: dents and seams move the silhouette
+    vAxis = clayAxis; vWeld = clayWeld.x;
+    vec4 cbw = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      cbw = instanceMatrix * cbw;
+    #endif
+    vBW = (modelMatrix * cbw).xyz;                                        // [realism] real relief: dents and seams move the silhouette
     float cLump = 1.;
     #ifdef MORPHTARGETS_TEXTURE
       #if MORPHTARGETS_COUNT > 2
@@ -375,6 +386,14 @@ function compileClay(sh) {
         #endif
       }`)
     .replace('#include <opaque_fragment>', `
+      if (uBounceOn > 0.) {                                                              // traced bounce light: four nearest texels, each weighted by how near its surface is to this one
+        vec4 cq = uBounceVP * vec4(vBW, 1.); vec2 cst = cq.xy / cq.w * .5 + .5, cpx = cst * uBounceRes - .5, cf = fract(cpx);
+        vec3 cb = vec3(0.); float cw = 0.;
+        for (int i = 0; i < 4; i++) { vec2 co = vec2(float(i % 2), float(i / 2)), cuv = (floor(cpx) + co + .5) / uBounceRes;
+          float w = (co.x > .5 ? cf.x : 1. - cf.x) * (co.y > .5 ? cf.y : 1. - cf.y) * exp(-distance(texture2D(uBouncePos, cuv).xyz, vBW) / (uThumb * .5)) + 1e-5;
+          cb += texture2D(uBounce, cuv).rgb * w; cw += w; }
+        outgoingLight += diffuseColor.rgb * cb / cw * uBounceOn;
+      }
       float cRim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5);
       outgoingLight += diffuseColor.rgb * cRim * (.35 + cNoise(vClay*ck*34.)) * .42 * uFuzz * uAmb * (1. + 1.6 * uKnit);   // lint and fibres catching the light at the edge
       outgoingLight += diffuseColor.rgb * diffuseColor.rgb * .07 * uWax * uAmb;                      // waxy scatter: shadows stay coloured
@@ -726,7 +745,8 @@ export function createStage(canvas, settings = {}) {
   /* camera: named shots, a film made of shots, or free orbit */
   const shots = {}, reel = [], v = (a) => new THREE.Vector3(...a), jig = { pos: new THREE.Vector3(6, 5, 9), tgt: new THREE.Vector3() };
   let cam = { mode: 'shot', name: null, since: 0 };
-  let shotLens = 0, shotBlur = 1;                                                     // a shot's own lens and blur, 0 and 1 = the stage's
+  let shotLens = 0, shotBlur = 1, freeLens = 0;                                      // a shot's own lens and blur, 0 and 1 = the stage's; freeLens: the free camera's
+  let script = [];                                                                    // the film as scene.js wrote it (the Director edits a copy)
   let shape = (q.get('shape') ?? o.shape) in SHAPES ? (q.get('shape') ?? o.shape) : 'window';
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.45, minDistance: o.radius * 0.15, maxDistance: o.radius * 4 });
@@ -756,7 +776,7 @@ export function createStage(canvas, settings = {}) {
     const dy = walk.goal - walk.pos.y; if (Math.abs(dy) > 1e-3) { walk.pos.y += dy * Math.min(1, dt * 10); moved = true; }
     return moved;
   }
-  const leaveWalk = () => { controls.enabled = true; walk.keys.clear(); walk.pad = [0, 0]; walk.drag = null; };
+  const leaveWalk = () => { freeLens = 0;  controls.enabled = true; walk.keys.clear(); walk.pad = [0, 0]; walk.drag = null; };
   const onKey = (e) => { const k = e.key.toLowerCase(); if (cam.mode !== 'walk' || !WALK_KEYS.has(k) || e.ctrlKey || e.metaKey) return; if (e.type === 'keydown') walk.keys.add(k); else walk.keys.delete(k); if (k !== 'shift') e.preventDefault(); };
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   canvas.addEventListener('pointerdown', (e) => { if (cam.mode !== 'walk') return; walk.drag = [e.clientX, e.clientY]; canvas.setPointerCapture?.(e.pointerId); });
@@ -764,7 +784,7 @@ export function createStage(canvas, settings = {}) {
   const dragEnd = () => { walk.drag = null; }; canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
   function setCamera(t) {
     shotLens = 0; shotBlur = 1;
-    if (cam.mode === 'free') { controls.update(); return; }
+    if (cam.mode === 'free') { controls.update(); shotLens = freeLens; return; }
     if (cam.mode === 'walk') {                                                        // a wider lens, a gentler blur, and focus on whatever is straight ahead
       const cp = Math.cos(walk.pitch); wd.set(Math.sin(walk.yaw) * cp, Math.sin(walk.pitch), Math.cos(walk.yaw) * cp);
       walk.ray.set(walk.pos, wd); walk.ray.far = 14; const hit = walk.ray.intersectObjects(walk.solid, false)[0];
@@ -801,6 +821,7 @@ export function createStage(canvas, settings = {}) {
     }
   }
   function focusLens() {
+    if (cam.mode === 'free') { shotLens = freeLens; shotBlur = 1; }                  // a lens chosen while framing shows at once
     const a = W / H;
     camera.aspect = a;
     camera.fov = a >= 1 ? o.lens : Math.atan(Math.tan(o.lens * Math.PI / 360) / Math.max(a, 0.62)) * 360 / Math.PI;
@@ -810,14 +831,39 @@ export function createStage(canvas, settings = {}) {
     bokeh.uniforms.focus.value = d; bokeh.uniforms.aspect.value = a;
     const wide = 1.78 / Math.min(1.78, Math.max(1, a));                                // blur follows the short side, so a Reel is as soft as a wide frame
     bokeh.uniforms.aperture.value = 0.011 * o.focus * wide / Math.max(2, d); bokeh.uniforms.maxblur.value = 0.0075 * wide;
-    if (cam.mode !== 'free' && (shotLens || shotBlur !== 1)) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // a shot's own lens and blur
+    if (shotLens || shotBlur !== 1) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // a shot's own lens and blur
   }
-  const draw = () => { focusLens(); if (stage.final) stage.final(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
+  const live = { tracer: null, at: -1, when: 0, cam: new THREE.Matrix4(), loading: null, allowed: false };
+  function liveDraw() {
+    const b = live.tracer, on = stage.bounce > 0;
+    if (on) {
+      const moved = !live.cam.equals(camera.matrixWorld), now = performance.now();
+      if (stage.t !== live.at || (moved && now - live.when > 80)) { b.update(); live.at = stage.t; live.when = now; live.cam.copy(camera.matrixWorld); }
+      else b.show();
+      const g = hemi.groundColor.clone(); hemi.groundColor.setRGB(0, 0, 0);        // the traced bounce replaces the even fake one
+      try { composer.render(); } finally { hemi.groundColor.copy(g); }
+    } else { b.off(); composer.render(); }
+  }
+  const draw = () => { focusLens(); if (stage.final) stage.final(); else if (live.tracer) liveDraw(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
 
   const ticks = [], lates = [], lamps = [];
   const stage = {
     THREE, scene, camera, renderer, look, M, shots, t: 0, duration: o.duration, options: o, low, playing: false, focusAt: null,
-    final: null, get rig() { return { composer, bokeh, key }; },                     // what clay-final.js needs to drive the passes
+    final: null, get rig() { return { composer, bokeh, key, hemi, fill, scene }; },                     // what clay-final.js needs to drive the passes
+    controls,
+    // bounce: how much light bounces off the clay (0 off, 1 natural, 2 double). Final renders always trace it; the live
+    // page traces a lighter version on desktop GPUs (high and ultra), so moving the slider shows the change.
+    bounce: o.bounce ?? 1,
+    setBounce(v) { stage.bounce = Math.max(0, +v || 0); live.at = -1; if (!live.allowed) return; if (stage.bounce > 0) stage.traceLive(); if (!stage.playing) draw(); },
+    get bounceLive() { return live.allowed; },                                       // true: the slider changes the picture right away
+    // traceLive(on = true): start or stop the live tracer. play() starts it by itself on high and ultra.
+    async traceLive(on = true) {
+      if (!on) { live.tracer?.dispose(); live.tracer = null; if (!stage.playing) draw(); return false; }
+      if (live.tracer || o.liveBounce === false) return !!live.tracer;
+      live.loading ??= import('./clay-bounce.js').then((m) => m.bounce(stage, { rays: 4, passes: 1, scale: 0.35, budget: 6 }))
+        .then((t) => { live.tracer = t; live.at = -1; if (!stage.playing) draw(); }, (e) => { console.warn('claykit: no live bounce light (' + e.message + ')'); });
+      await live.loading; return !!live.tracer;
+    },
     // still({ samples: 64, width?, height?, t?, type? }): a final-quality picture as a Blob. See clay-final.js.
     async still(opts) { return (await import('./clay-final.js')).still(stage, opts); },
     // add(object, tick?): tick(t, object) runs once per clay frame. An object with its own .tick is animated automatically.
@@ -829,9 +875,11 @@ export function createStage(canvas, settings = {}) {
     shot(name, s) { shots[name] = { name, ...s }; cam.name ??= name; return stage; },
     // also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping
-    film(list) { reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
-    use(name) { leaveWalk(); if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
-    free() { leaveWalk(); cam = { mode: 'free' }; stage.onCamera?.('free'); },         // drag to orbit, from wherever the camera is now
+    film(list, { edit = false } = {}) { if (!edit) script = list.map((r) => ({ ...r })); reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
+    use(name) { leaveWalk(); freeLens = 0; if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
+    // free(at?): drag to orbit, from wherever the camera is now, or from at: { pos, tgt, lens }
+    free(at) { leaveWalk(); freeLens = at?.lens && at.lens !== o.lens ? at.lens : 0; if (at) { camera.position.fromArray(at.pos); controls.target.fromArray(at.tgt); camera.lookAt(controls.target); } cam = { mode: 'free' }; stage.onCamera?.('free'); if (at && !stage.playing) stage.seek(stage.t); },
+    set freeLens(v) { freeLens = v === o.lens ? 0 : v; if (!stage.playing) draw(); },
     // walk(at?): step into the set at puppet height. at: [x, z] to start somewhere particular; otherwise in front of what the camera was looking at.
     walk(at) {
       scene.updateMatrixWorld(true); walk.solid = [];
@@ -852,6 +900,12 @@ export function createStage(canvas, settings = {}) {
     shape(name) { if (!(name in SHAPES)) throw new Error('claykit: no shape ' + name + '. Shapes: ' + Object.keys(SHAPES).join(', ')); shape = name; stage.fit(); stage.seek(stage.t); },
     get shapeName() { return shape; },
     get hasFilm() { return reel.length > 0; },
+    get script() { return script; },                                                 // the film as scene.js wrote it
+    // goto(t): jump the film clock to t (seconds) and show that frame
+    goto(t) { clock = Math.max(0, t); stage.seek(clock); },
+    // view: where the camera is and what it looks at, as arrays (for saving a framing)
+    get view() { return { pos: camera.position.toArray(), tgt: controls.target.toArray(), lens: freeLens || shotLens || o.lens }; },
+    get camMode() { return cam.mode; },
     get cuts() { let t = 0; return reel.map((r) => { const c = { shot: r.shot, from: t, seconds: r.seconds }; t += r.seconds; return c; }); },   // the film as a list, for storyboards
     get moodName() { return moodTo; },
     mood(name, now = false) {
@@ -899,6 +953,8 @@ export function createStage(canvas, settings = {}) {
         if (ms > 50 && T.rank > 0) stage.setQuality(T.rank > 1 ? 'medium' : 'low');
         else if (ms < 12 && tierName === 'medium') stage.setQuality('high');
       }
+      live.allowed = T.rank >= 2 && o.liveBounce !== false && !q.has('nobounce');
+      if (live.allowed && stage.bounce > 0) stage.traceLive();                         // desktop GPUs see the bounce light live
       // Frames that keep missing 1/24 s shrink the picture a notch (never back up, so it cannot flicker
       // between sizes). Exports are unaffected: record() and capture.mjs never run this loop.
       const watch = (ms) => {
@@ -925,7 +981,7 @@ export function createStage(canvas, settings = {}) {
       stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); io.disconnect(); controls.dispose();
       composer.passes.forEach((p) => p.dispose?.()); composer.dispose();
       scene.traverse((ob) => { ob.geometry?.dispose(); [ob.material].flat().forEach((m) => m?.dispose()); if (ob.isLight || ob.isInstancedMesh) ob.dispose(); });
-      key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
+      live.tracer?.dispose(); live.tracer = null; key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
     },
     // sound.ambience / cue / music / shot: sound laid out on film time (lib/clay-sound.js), made on first use
     get sound() { return this._sound ??= soundFor(stage, () => reel, () => cam); },
@@ -948,6 +1004,7 @@ export function createStage(canvas, settings = {}) {
         enc.configure(conf);
         const total = Math.round(seconds * fps);
         const fin = quality === 'final' ? (await import('./clay-final.js')).finalPass(stage, samples) : stage.final;   // useFinal() also counts
+        await fin?.ready;
         let held = null, heldN = -1;                                                       // a clay frame held on twos is rendered once and reused
         for (let i = 0; i < total; i++) {
           const n = look.twos ? Math.floor((from + i / fps) * o.fps + 1e-6) : i;
@@ -993,6 +1050,16 @@ export function createStage(canvas, settings = {}) {
   return stage;
 }
 
+// The Director's saved edits: packed into the page by bundle.mjs, or director.json beside it, or this browser's copy.
+// The newest wins. None: null.
+async function direction() {
+  const all = [];
+  try { const el = document.getElementById('clay-direction'); if (el) all.push(JSON.parse(el.textContent)); } catch { /* not ours */ }
+  if (location.protocol.startsWith('http')) try { const r = await fetch('director.json', { cache: 'no-store' }); if (r.ok) all.push(await r.json()); } catch { /* none */ }
+  try { const s = localStorage.getItem('clay-direction:' + location.pathname); if (s) all.push(JSON.parse(s)); } catch { /* storage off */ }
+  return all.filter((d) => d && typeof d === 'object').sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0))[0] ?? null;
+}
+
 // Boot a page: build the scene, draw one frame, then play (unless ?hold, which capture.mjs uses).
 export async function mount(canvas, scene, settings = {}) {
   const q = new URLSearchParams(location.search), stage = createStage(canvas, settings);
@@ -1000,6 +1067,8 @@ export async function mount(canvas, scene, settings = {}) {
   try {
     const t0 = performance.now();
     await scene(stage);
+    const d = await direction();                                                     // the Director's edits (director.json), if any
+    if (d) await import('./clay-director.js').then((m) => m.apply(stage, d));
     if (stage.shots[q.get('shot')]) stage.use(q.get('shot'));
     stage.seek(0);
     stage.buildMs = Math.round(performance.now() - t0); stage.ready = true;

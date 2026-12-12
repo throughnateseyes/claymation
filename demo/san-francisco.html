@@ -484,7 +484,10 @@ function noise(x, y = 0, z = 0, s = 0) {
 const fbm = (x, y, z, s = 0) => noise(x, y, z, s) * 0.62 + noise(x * 2.03, y * 2.03, z * 2.03, s + 7) * 0.28 + noise(x * 4.1, y * 4.1, z * 4.1, s + 13) * 0.1;
 
 /* ---------- shared look controls: every clay material reads these ---------- */
-const U = { prints: { value: 1 }, colour: { value: 1 }, fuzz: { value: 1 }, wax: { value: 1 }, thumb: { value: 0.6 }, amb: { value: 1 } };
+const U = { prints: { value: 1 }, colour: { value: 1 }, fuzz: { value: 1 }, wax: { value: 1 }, thumb: { value: 0.6 }, amb: { value: 1 },
+  bounce: { value: null }, bouncePos: { value: null }, bounceOn: { value: 0 }, bounceVP: { value: new THREE.Matrix4() }, bounceRes: { value: new THREE.Vector2(1, 1) } };
+// Light bounced off nearby clay, traced by clay-bounce.js for final renders: it sets these, and every clay surface adds it.
+const bounceLight = { tex: U.bounce, pos: U.bouncePos, on: U.bounceOn, vp: U.bounceVP, res: U.bounceRes };
 const MATS = new Map();
 const GLOWS = new Set();
 
@@ -697,6 +700,8 @@ const GLSL = /* glsl */`
 varying vec3 vClay, vAxis;
 varying float vWeld;
 uniform float uBump, uPrints, uColour, uFuzz, uWax, uThumb, uAmb, uKnit;   // uKnit: 1 on knitted wool (hats, scarves, jumpers)
+varying vec3 vBW;                                                              // world position, for the traced bounce light
+uniform sampler2D uBounce, uBouncePos; uniform float uBounceOn; uniform mat4 uBounceVP; uniform vec2 uBounceRes;
 float cHash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec3 cHash3(vec3 p){ return fract(sin(vec3(dot(p, vec3(127.1,311.7,74.7)), dot(p, vec3(269.5,183.3,246.1)), dot(p, vec3(113.5,271.9,124.6)))) * 43758.5453); }
 float cNoise(vec3 p){
@@ -744,7 +749,8 @@ vec3 cPerturb(vec3 sp, vec3 sn, float h, float fd){
 }
 `;
 function compileClay(sh) {
-  Object.assign(sh.uniforms, { uKnit: this.userData.knit, uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb });
+  Object.assign(sh.uniforms, { uKnit: this.userData.knit, uBump: this.userData.bump, uPrints: U.prints, uColour: U.colour, uFuzz: U.fuzz, uWax: U.wax, uThumb: U.thumb, uAmb: U.amb,
+    uBounce: U.bounce, uBouncePos: U.bouncePos, uBounceOn: U.bounceOn, uBounceVP: U.bounceVP, uBounceRes: U.bounceRes });
   // prints are measured in world units, so a thumbprint is the same size on a pebble and on a tower
   sh.vertexShader = GLSL + 'attribute vec3 clayAxis;\nattribute vec2 clayWeld;\n' + sh.vertexShader.replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
     vec3 cs = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)), co = vec3(0.);
@@ -753,7 +759,12 @@ function compileClay(sh) {
       co = vec3(float(gl_InstanceID % 97) * 3.71);
     #endif
     vClay = transformed * cs + co;
-    vAxis = clayAxis; vWeld = clayWeld.x;                                        // [realism] real relief: dents and seams move the silhouette
+    vAxis = clayAxis; vWeld = clayWeld.x;
+    vec4 cbw = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      cbw = instanceMatrix * cbw;
+    #endif
+    vBW = (modelMatrix * cbw).xyz;                                        // [realism] real relief: dents and seams move the silhouette
     float cLump = 1.;
     #ifdef MORPHTARGETS_TEXTURE
       #if MORPHTARGETS_COUNT > 2
@@ -791,6 +802,14 @@ function compileClay(sh) {
         #endif
       }`)
     .replace('#include <opaque_fragment>', `
+      if (uBounceOn > 0.) {                                                              // traced bounce light: four nearest texels, each weighted by how near its surface is to this one
+        vec4 cq = uBounceVP * vec4(vBW, 1.); vec2 cst = cq.xy / cq.w * .5 + .5, cpx = cst * uBounceRes - .5, cf = fract(cpx);
+        vec3 cb = vec3(0.); float cw = 0.;
+        for (int i = 0; i < 4; i++) { vec2 co = vec2(float(i % 2), float(i / 2)), cuv = (floor(cpx) + co + .5) / uBounceRes;
+          float w = (co.x > .5 ? cf.x : 1. - cf.x) * (co.y > .5 ? cf.y : 1. - cf.y) * exp(-distance(texture2D(uBouncePos, cuv).xyz, vBW) / (uThumb * .5)) + 1e-5;
+          cb += texture2D(uBounce, cuv).rgb * w; cw += w; }
+        outgoingLight += diffuseColor.rgb * cb / cw * uBounceOn;
+      }
       float cRim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5);
       outgoingLight += diffuseColor.rgb * cRim * (.35 + cNoise(vClay*ck*34.)) * .42 * uFuzz * uAmb * (1. + 1.6 * uKnit);   // lint and fibres catching the light at the edge
       outgoingLight += diffuseColor.rgb * diffuseColor.rgb * .07 * uWax * uAmb;                      // waxy scatter: shadows stay coloured
@@ -1142,7 +1161,8 @@ function createStage(canvas, settings = {}) {
   /* camera: named shots, a film made of shots, or free orbit */
   const shots = {}, reel = [], v = (a) => new THREE.Vector3(...a), jig = { pos: new THREE.Vector3(6, 5, 9), tgt: new THREE.Vector3() };
   let cam = { mode: 'shot', name: null, since: 0 };
-  let shotLens = 0, shotBlur = 1;                                                     // a shot's own lens and blur, 0 and 1 = the stage's
+  let shotLens = 0, shotBlur = 1, freeLens = 0;                                      // a shot's own lens and blur, 0 and 1 = the stage's; freeLens: the free camera's
+  let script = [];                                                                    // the film as scene.js wrote it (the Director edits a copy)
   let shape = (q.get('shape') ?? o.shape) in SHAPES ? (q.get('shape') ?? o.shape) : 'window';
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: 1.45, minDistance: o.radius * 0.15, maxDistance: o.radius * 4 });
@@ -1172,7 +1192,7 @@ function createStage(canvas, settings = {}) {
     const dy = walk.goal - walk.pos.y; if (Math.abs(dy) > 1e-3) { walk.pos.y += dy * Math.min(1, dt * 10); moved = true; }
     return moved;
   }
-  const leaveWalk = () => { controls.enabled = true; walk.keys.clear(); walk.pad = [0, 0]; walk.drag = null; };
+  const leaveWalk = () => { freeLens = 0;  controls.enabled = true; walk.keys.clear(); walk.pad = [0, 0]; walk.drag = null; };
   const onKey = (e) => { const k = e.key.toLowerCase(); if (cam.mode !== 'walk' || !WALK_KEYS.has(k) || e.ctrlKey || e.metaKey) return; if (e.type === 'keydown') walk.keys.add(k); else walk.keys.delete(k); if (k !== 'shift') e.preventDefault(); };
   addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   canvas.addEventListener('pointerdown', (e) => { if (cam.mode !== 'walk') return; walk.drag = [e.clientX, e.clientY]; canvas.setPointerCapture?.(e.pointerId); });
@@ -1180,7 +1200,7 @@ function createStage(canvas, settings = {}) {
   const dragEnd = () => { walk.drag = null; }; canvas.addEventListener('pointerup', dragEnd); canvas.addEventListener('pointercancel', dragEnd);
   function setCamera(t) {
     shotLens = 0; shotBlur = 1;
-    if (cam.mode === 'free') { controls.update(); return; }
+    if (cam.mode === 'free') { controls.update(); shotLens = freeLens; return; }
     if (cam.mode === 'walk') {                                                        // a wider lens, a gentler blur, and focus on whatever is straight ahead
       const cp = Math.cos(walk.pitch); wd.set(Math.sin(walk.yaw) * cp, Math.sin(walk.pitch), Math.cos(walk.yaw) * cp);
       walk.ray.set(walk.pos, wd); walk.ray.far = 14; const hit = walk.ray.intersectObjects(walk.solid, false)[0];
@@ -1217,6 +1237,7 @@ function createStage(canvas, settings = {}) {
     }
   }
   function focusLens() {
+    if (cam.mode === 'free') { shotLens = freeLens; shotBlur = 1; }                  // a lens chosen while framing shows at once
     const a = W / H;
     camera.aspect = a;
     camera.fov = a >= 1 ? o.lens : Math.atan(Math.tan(o.lens * Math.PI / 360) / Math.max(a, 0.62)) * 360 / Math.PI;
@@ -1226,16 +1247,41 @@ function createStage(canvas, settings = {}) {
     bokeh.uniforms.focus.value = d; bokeh.uniforms.aspect.value = a;
     const wide = 1.78 / Math.min(1.78, Math.max(1, a));                                // blur follows the short side, so a Reel is as soft as a wide frame
     bokeh.uniforms.aperture.value = 0.011 * o.focus * wide / Math.max(2, d); bokeh.uniforms.maxblur.value = 0.0075 * wide;
-    if (cam.mode !== 'free' && (shotLens || shotBlur !== 1)) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // a shot's own lens and blur
+    if (shotLens || shotBlur !== 1) { if (shotLens) { camera.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.tan(shotLens * Math.PI / 360) / Math.tan(o.lens * Math.PI / 360)) * 360 / Math.PI; camera.updateProjectionMatrix(); } bokeh.uniforms.aperture.value *= shotBlur; bokeh.uniforms.maxblur.value *= Math.sqrt(shotBlur); }   // a shot's own lens and blur
   }
-  const draw = () => { focusLens(); if (stage.final) stage.final(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
+  const live = { tracer: null, at: -1, when: 0, cam: new THREE.Matrix4(), loading: null, allowed: false };
+  function liveDraw() {
+    const b = live.tracer, on = stage.bounce > 0;
+    if (on) {
+      const moved = !live.cam.equals(camera.matrixWorld), now = performance.now();
+      if (stage.t !== live.at || (moved && now - live.when > 80)) { b.update(); live.at = stage.t; live.when = now; live.cam.copy(camera.matrixWorld); }
+      else b.show();
+      const g = hemi.groundColor.clone(); hemi.groundColor.setRGB(0, 0, 0);        // the traced bounce replaces the even fake one
+      try { composer.render(); } finally { hemi.groundColor.copy(g); }
+    } else { b.off(); composer.render(); }
+  }
+  const draw = () => { focusLens(); if (stage.final) stage.final(); else if (live.tracer) liveDraw(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
 
   const ticks = [], lates = [], lamps = [];
   const stage = {
     THREE, scene, camera, renderer, look, M, shots, t: 0, duration: o.duration, options: o, low, playing: false, focusAt: null,
-    final: null, get rig() { return { composer, bokeh, key }; },                     // what clay-final.js needs to drive the passes
+    final: null, get rig() { return { composer, bokeh, key, hemi, fill, scene }; },                     // what clay-final.js needs to drive the passes
+    controls,
+    // bounce: how much light bounces off the clay (0 off, 1 natural, 2 double). Final renders always trace it; the live
+    // page traces a lighter version on desktop GPUs (high and ultra), so moving the slider shows the change.
+    bounce: o.bounce ?? 1,
+    setBounce(v) { stage.bounce = Math.max(0, +v || 0); live.at = -1; if (!live.allowed) return; if (stage.bounce > 0) stage.traceLive(); if (!stage.playing) draw(); },
+    get bounceLive() { return live.allowed; },                                       // true: the slider changes the picture right away
+    // traceLive(on = true): start or stop the live tracer. play() starts it by itself on high and ultra.
+    async traceLive(on = true) {
+      if (!on) { live.tracer?.dispose(); live.tracer = null; if (!stage.playing) draw(); return false; }
+      if (live.tracer || o.liveBounce === false) return !!live.tracer;
+      live.loading ??= Promise.resolve(m2).then((m) => m.bounce(stage, { rays: 4, passes: 1, scale: 0.35, budget: 6 }))
+        .then((t) => { live.tracer = t; live.at = -1; if (!stage.playing) draw(); }, (e) => { console.warn('claykit: no live bounce light (' + e.message + ')'); });
+      await live.loading; return !!live.tracer;
+    },
     // still({ samples: 64, width?, height?, t?, type? }): a final-quality picture as a Blob. See clay-final.js.
-    async still(opts) { return (await Promise.resolve(m2)).still(stage, opts); },
+    async still(opts) { return (await Promise.resolve(m3)).still(stage, opts); },
     // add(object, tick?): tick(t, object) runs once per clay frame. An object with its own .tick is animated automatically.
     add(ob, tick) { scene.add(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); if (ob.late) lates.push((t) => ob.late(t, stage)); return ob; },   // ob.late(t, stage) runs once the camera is in place
     tick(fn) { ticks.push(fn); },
@@ -1245,9 +1291,11 @@ function createStage(canvas, settings = {}) {
     shot(name, s) { shots[name] = { name, ...s }; cam.name ??= name; return stage; },
     // also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping
-    film(list) { reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
-    use(name) { leaveWalk(); if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
-    free() { leaveWalk(); cam = { mode: 'free' }; stage.onCamera?.('free'); },         // drag to orbit, from wherever the camera is now
+    film(list, { edit = false } = {}) { if (!edit) script = list.map((r) => ({ ...r })); reel.length = 0; list.forEach((r) => reel.push({ ...shots[r.shot], ...r })); stage.duration = reel.reduce((a, r) => a + r.seconds, 0); cam = { mode: 'film' }; return stage; },
+    use(name) { leaveWalk(); freeLens = 0; if (name === 'film') { cam = { mode: 'film' }; clock = 0; } else cam = { mode: 'shot', name, since: stage.t }; stage.onCamera?.(name); },
+    // free(at?): drag to orbit, from wherever the camera is now, or from at: { pos, tgt, lens }
+    free(at) { leaveWalk(); freeLens = at?.lens && at.lens !== o.lens ? at.lens : 0; if (at) { camera.position.fromArray(at.pos); controls.target.fromArray(at.tgt); camera.lookAt(controls.target); } cam = { mode: 'free' }; stage.onCamera?.('free'); if (at && !stage.playing) stage.seek(stage.t); },
+    set freeLens(v) { freeLens = v === o.lens ? 0 : v; if (!stage.playing) draw(); },
     // walk(at?): step into the set at puppet height. at: [x, z] to start somewhere particular; otherwise in front of what the camera was looking at.
     walk(at) {
       scene.updateMatrixWorld(true); walk.solid = [];
@@ -1268,6 +1316,12 @@ function createStage(canvas, settings = {}) {
     shape(name) { if (!(name in SHAPES)) throw new Error('claykit: no shape ' + name + '. Shapes: ' + Object.keys(SHAPES).join(', ')); shape = name; stage.fit(); stage.seek(stage.t); },
     get shapeName() { return shape; },
     get hasFilm() { return reel.length > 0; },
+    get script() { return script; },                                                 // the film as scene.js wrote it
+    // goto(t): jump the film clock to t (seconds) and show that frame
+    goto(t) { clock = Math.max(0, t); stage.seek(clock); },
+    // view: where the camera is and what it looks at, as arrays (for saving a framing)
+    get view() { return { pos: camera.position.toArray(), tgt: controls.target.toArray(), lens: freeLens || shotLens || o.lens }; },
+    get camMode() { return cam.mode; },
     get cuts() { let t = 0; return reel.map((r) => { const c = { shot: r.shot, from: t, seconds: r.seconds }; t += r.seconds; return c; }); },   // the film as a list, for storyboards
     get moodName() { return moodTo; },
     mood(name, now = false) {
@@ -1315,6 +1369,8 @@ function createStage(canvas, settings = {}) {
         if (ms > 50 && T.rank > 0) stage.setQuality(T.rank > 1 ? 'medium' : 'low');
         else if (ms < 12 && tierName === 'medium') stage.setQuality('high');
       }
+      live.allowed = T.rank >= 2 && o.liveBounce !== false && !q.has('nobounce');
+      if (live.allowed && stage.bounce > 0) stage.traceLive();                         // desktop GPUs see the bounce light live
       // Frames that keep missing 1/24 s shrink the picture a notch (never back up, so it cannot flicker
       // between sizes). Exports are unaffected: record() and capture.mjs never run this loop.
       const watch = (ms) => {
@@ -1341,7 +1397,7 @@ function createStage(canvas, settings = {}) {
       stage.playing = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); io.disconnect(); controls.dispose();
       composer.passes.forEach((p) => p.dispose?.()); composer.dispose();
       scene.traverse((ob) => { ob.geometry?.dispose(); [ob.material].flat().forEach((m) => m?.dispose()); if (ob.isLight || ob.isInstancedMesh) ob.dispose(); });
-      key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
+      live.tracer?.dispose(); live.tracer = null; key.shadow.map?.dispose(); scene.environment?.dispose(); renderer.renderLists.dispose(); renderer.dispose(); ticks.length = 0; lates.length = 0;
     },
     // sound.ambience / cue / music / shot: sound laid out on film time (lib/clay-sound.js), made on first use
     get sound() { return this._sound ??= soundFor(stage, () => reel, () => cam); },
@@ -1363,7 +1419,8 @@ function createStage(canvas, settings = {}) {
         if (!(await VideoEncoder.isConfigSupported(conf)).supported) throw new Error(`This browser cannot encode ${width}x${height} video.`);
         enc.configure(conf);
         const total = Math.round(seconds * fps);
-        const fin = quality === 'final' ? (await Promise.resolve(m2)).finalPass(stage, samples) : stage.final;   // useFinal() also counts
+        const fin = quality === 'final' ? (await Promise.resolve(m3)).finalPass(stage, samples) : stage.final;   // useFinal() also counts
+        await fin?.ready;
         let held = null, heldN = -1;                                                       // a clay frame held on twos is rendered once and reused
         for (let i = 0; i < total; i++) {
           const n = look.twos ? Math.floor((from + i / fps) * o.fps + 1e-6) : i;
@@ -1409,6 +1466,16 @@ function createStage(canvas, settings = {}) {
   return stage;
 }
 
+// The Director's saved edits: packed into the page by bundle.mjs, or director.json beside it, or this browser's copy.
+// The newest wins. None: null.
+async function direction() {
+  const all = [];
+  try { const el = document.getElementById('clay-direction'); if (el) all.push(JSON.parse(el.textContent)); } catch { /* not ours */ }
+  if (location.protocol.startsWith('http')) try { const r = await fetch('director.json', { cache: 'no-store' }); if (r.ok) all.push(await r.json()); } catch { /* none */ }
+  try { const s = localStorage.getItem('clay-direction:' + location.pathname); if (s) all.push(JSON.parse(s)); } catch { /* storage off */ }
+  return all.filter((d) => d && typeof d === 'object').sort((a, b) => (b.saved ?? 0) - (a.saved ?? 0))[0] ?? null;
+}
+
 // Boot a page: build the scene, draw one frame, then play (unless ?hold, which capture.mjs uses).
 async function mount(canvas, scene, settings = {}) {
   const q = new URLSearchParams(location.search), stage = createStage(canvas, settings);
@@ -1416,6 +1483,8 @@ async function mount(canvas, scene, settings = {}) {
   try {
     const t0 = performance.now();
     await scene(stage);
+    const d = await direction();                                                     // the Director's edits (director.json), if any
+    if (d) await Promise.resolve(m4).then((m) => m.apply(stage, d));
     if (stage.shots[q.get('shot')]) stage.use(q.get('shot'));
     stage.seek(0);
     stage.buildMs = Math.round(performance.now() - t0); stage.ready = true;
@@ -1424,9 +1493,9 @@ async function mount(canvas, scene, settings = {}) {
   return stage;
 }
 
-return { clamp01, lerp, lin, smooth, bump, easeInOut, overshoot, rng, noise, fbm, sculpt, mold, matOf, clay, model, scatter, wave, hop, squash, popIn, toss, track, face, buddy, geo, inside, coast, land, MOODS, addMood, SHAPES, FORMATS, TIERS, createStage, mount, THREE };
+return { clamp01, lerp, lin, smooth, bump, easeInOut, overshoot, rng, noise, fbm, bounceLight, sculpt, mold, matOf, clay, model, scatter, wave, hop, squash, popIn, toss, track, face, buddy, geo, inside, coast, land, MOODS, addMood, SHAPES, FORMATS, TIERS, createStage, mount, THREE };
 })();
-const m6 = (() => {
+const m9 = (() => {
 // clay-table.js: put the clay set on a real table. Call it LAST in scene(), after the shots:
 //   import { tabletop } from './lib/clay-table.js';
 //   tabletop(stage, { surface: 'desk', base: 'board', backdrop: 'room', clutter: 0.6 });
@@ -1985,11 +2054,531 @@ function tabletop(stage, opts = {}) {
 return { tabletop };
 })();
 const m5 = (() => {
+// clay-cameras.js: shots without guessing coordinates. Every call returns a plain shot spec for stage.shot(name, spec).
+//   frame(stage, subject, opts)   fit any object, list of objects or box in a 16:9 AND a 9:16 frame, focus on it
+//   establishing / threeQuarter / eyeLevel / lowHero / topDown / overShoulder / macro / tiltShift: named angles
+//   pushIn / pullBack / orbit / crane / dolly / follow / rack / wobble: moves, pure functions of the shot's progress
+//   coverage(stage, { hero, set }): five or six shots and a film that cuts them, in one line
+// A subject is an Object3D, an array of them, a THREE.Box3, { min: [x,y,z], max: [x,y,z] }, { at: [x,y,z], size } or [x,y,z].
+const { THREE, smooth, lerp, easeInOut, clamp01 } = m0;
+
+const V = (a) => new THREE.Vector3(...a), D2R = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0);
+const SIDES = { front: 0, 'front-right': 40, right: 90, 'back-right': 140, back: 180, 'back-left': -140, left: -90, 'front-left': -40 };
+const HEIGHTS = { ground: -14, low: -6, eye: 4, chest: 10, high: 28, bird: 52, top: 86 };   // degrees above the subject's centre
+
+/* ---------- subjects ---------- */
+// The set: every mesh but the sky and the tabletop (anything wider than the stage), kept inside the stage radius.
+function setBox(stage) {
+  pose(stage);
+  const b = new THREE.Box3(), o = stage.options, c = V(o.centre ?? [0, 0, 0]), R = o.radius;
+  stage.scene.updateMatrixWorld(true);
+  const one = new THREE.Box3();
+  stage.scene.traverse((ob) => {
+    if (!(ob.isMesh || ob.isInstancedMesh) || ob.userData.backdrop || !ob.visible) return;
+    one.setFromObject(ob); if (ob.isInstancedMesh || Math.max(one.max.x - one.min.x, one.max.z - one.min.z) < R * 1.6) b.union(one);   // crowds always count
+  });
+  if (b.isEmpty()) return new THREE.Box3(c.clone().subScalar(R), c.clone().addScalar(R));
+  return b.intersect(new THREE.Box3(new THREE.Vector3(c.x - R, -R, c.z - R), new THREE.Vector3(c.x + R, c.y + R, c.z + R)));
+}
+// Everything on the set, ground included and unclipped: where a camera may look without seeing off the edge.
+function landBox(stage) {
+  pose(stage);
+  const b = new THREE.Box3(), one = new THREE.Box3();
+  stage.scene.updateMatrixWorld(true);
+  stage.scene.traverse((ob) => { if ((ob.isMesh || ob.isInstancedMesh) && !ob.userData.backdrop && !ob.userData.table && ob.visible && !ob.isInstancedMesh) b.union(one.setFromObject(ob)); });
+  return b;
+}
+// Moving things are only in place once their ticks have run, so pose the world once before the first measurement.
+const pose = (stage) => { if (!stage.__posed) { stage.__posed = true; stage.seek(stage.t); } };
+function boxOf(stage, s) {
+  pose(stage);
+  if (s == null) return setBox(stage);
+  if (s.isBox3) return s.clone();
+  if (s.isObject3D) { s.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(s); }
+  if (Array.isArray(s) && typeof s[0] === 'number') return boxOf(stage, { at: s });
+  if (Array.isArray(s)) return s.reduce((b, x) => b.union(boxOf(stage, x)), new THREE.Box3());
+  if (s.min) return new THREE.Box3(V(s.min), V(s.max));
+  const h = (s.size ?? stage.options.thumb * 3) / 2;
+  return new THREE.Box3(V(s.at).subScalar(h), V(s.at).addScalar(h));
+}
+// A point that may move: objects are read live (box centre), arrays are fixed.
+const pointOf = (stage, p) => (p?.isObject3D ? boxOf(stage, p).getCenter(new THREE.Vector3()) : p?.isVector3 ? p.clone() : Array.isArray(p) && typeof p[0] === 'number' ? V(p) : boxOf(stage, p).getCenter(new THREE.Vector3()));
+
+/* ---------- auto-framing ---------- */
+// Half-angle tangents of the frame, matching focusLens: the lens is the short side; a tall frame widens to 0.62 at most.
+const tans = (lens, aspect) => { const t = Math.tan(lens * D2R / 2); return aspect >= 1 ? [t * aspect, t] : [t / Math.max(aspect, 0.62) * aspect, t / Math.max(aspect, 0.62)]; };
+const isIn = (ob, root) => { for (; ob; ob = ob.parent) if (ob === root) return true; return false; };
+const vis = (ob) => { for (; ob; ob = ob.parent) if (!ob.visible) return false; return true; };
+
+// Distance along dir so every corner of the box fits inside fill of the frame (exact for a pinhole aimed at the centre).
+function fitDistance(box, c, dir, th, tv, fill, fillV = fill) {
+  const f = dir.clone().negate(), right = new THREE.Vector3().crossVectors(f, UP).normalize(), up = new THREE.Vector3().crossVectors(right, f);
+  let d = 0;
+  for (let i = 0; i < 8; i++) {
+    const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+    const z = p.dot(dir);
+    d = Math.max(d, z + Math.abs(p.dot(right)) / (th * fill), z + Math.abs(p.dot(up)) / (tv * fillV));
+  }
+  return { d, up };
+}
+// Is the line from the subject to the camera blocked by something that is not the subject?
+const ray = new THREE.Raycaster();
+function blocked(stage, box, from, to, own) {
+  const dir = to.clone().sub(from), far = dir.length(), grown = box.clone().expandByScalar(far * 0.01);
+  ray.set(from, dir.normalize()); ray.far = far;
+  return ray.intersectObject(stage.scene, true).some((h) => !h.object.userData.backdrop && vis(h.object) && !(own ? own.some((o) => isIn(h.object, o)) : grown.containsPoint(h.point)));
+}
+
+// frame(stage, subject, { fill: 0.6, from: 'front-left', height: 'eye', lens, turn, aim: [0, 0], focus, clear: true, ...extra })
+//   fill    share of the frame the subject fills on its tighter side (1 touches the edges)
+//   from    a name in SIDES or degrees round the subject (0 = from +z, 90 = from +x); turn adds degrees
+//   height  a name in HEIGHTS or degrees above the subject's centre. The camera never goes under the subject's base.
+//   aim     shift the subject on screen, [right, up] in half-frames. Tall frames lift it 0.06 to clear the caption strip.
+//   clear   look for a nearby angle when something stands between the camera and the subject
+//   tall    the 9:16 version's own { fill, from, height, turn, aim, ground }. By default a tall frame lets a wide subject
+//           fill more of the width (it would be tiny otherwise) and tips down until the bottom of the frame lands on
+//           the set, not past its edge; ground: false keeps the angle.
+//   extra   anything else (move, seconds, lens, blur, roll, to) is copied onto the spec
+function frame(stage, subject, o = {}) {
+  const { fill = 0.6, from = 'front-left', height = 'eye', turn = 0, aim = [0, 0], focus, clear = true, floor, tall = {}, ...extra } = o;
+  const box = boxOf(stage, subject), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const far = (stage.options.haze?.[0] ?? stage.options.radius * 3) * 1.15;   // past the haze everything is washed out: crop instead
+  const lens = extra.lens ?? stage.options.lens, base = floor ?? box.min.y + size.y * 0.04;
+  const az0 = (SIDES[from] ?? from) + turn, el0 = HEIGHTS[height] ?? height;
+  const tFrom = tall.from ?? from, tH = tall.height ?? height, azT = (SIDES[tFrom] ?? tFrom) + (tall.turn ?? turn), elT = HEIGHTS[tH] ?? tH, aimT = tall.aim ?? aim;
+  const L0 = landBox(stage), onSet = !L0.isEmpty() && box.min.x >= L0.min.x && box.max.x <= L0.max.x && box.min.z >= L0.min.z && box.max.z <= L0.max.z && size.x * size.z < 0.4 * (L0.max.x - L0.min.x) * (L0.max.z - L0.min.z);   // a subject standing on the set, not the set itself
+  const fillTW = tall.fill ?? (onSet ? Math.min(0.96, fill * 1.4) : fill), fillTV = tall.fill ?? fill, land = tall.ground === false || !onSet ? null : L0;
+  const tries = clear ? [[0, 0], [0, 10], [20, 0], [-20, 0], [0, 22], [35, 8], [-35, 8], [0, 40]] : [[0, 0]];
+  const own = subject?.isObject3D ? [subject] : Array.isArray(subject) && subject[0]?.isObject3D ? subject : null;   // an object is ignored by its own rays, a box by what is inside it
+  let best;
+  for (const [da, de] of tries) {
+    const dirOf = (azD, elD) => { const az = azD * D2R, el = Math.min(88, elD) * D2R; return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)); };
+    const make = (dir, aspect, lift, fw, fv, am) => {
+      const [th, tv] = tans(lens, aspect), fit = fitDistance(box, c, dir, th, tv, fw, fv), d = Math.min(fit.d, far), up = fit.up;
+      const right = new THREE.Vector3().crossVectors(dir.clone().negate(), UP).normalize();
+      const tgt = c.clone().addScaledVector(right, -am[0] * th * d).addScaledVector(up, -(am[1] + lift) * tv * d);
+      const pos = c.clone().addScaledVector(dir, d); pos.y = Math.max(pos.y, base);
+      const low = tgt.clone().sub(pos).normalize().addScaledVector(up, -tv), k = low.y < -1e-3 ? (base - pos.y) / low.y : Infinity;   // where the bottom edge of the frame meets the ground
+      return { pos, tgt, lands: [pos.x + low.x * k, pos.z + low.z * k] };
+    };
+    const dir = dirOf(az0 + da, el0 + de), w = make(dir, 16 / 9, 0, fill, fill, aim);
+    let t = make(dirOf(azT + da, elT + de), 9 / 16, 0.06, fillTW, fillTV, aimT);
+    const off = (m) => land && !(m.lands[0] > land.min.x && m.lands[0] < land.max.x && m.lands[1] > land.min.z && m.lands[1] < land.max.z);
+    for (let up = 6; up <= 24 && off(t); up += 6) t = make(dirOf(azT + da, elT + de + up), 9 / 16, 0.06, fillTW, fillTV, aimT);   // a tall frame sees further down: tip until it lands on the set
+    const depth = Math.abs(size.x * dir.x) + Math.abs(size.y * dir.y) + Math.abs(size.z * dir.z);
+    const fp = focus ? pointOf(stage, focus) : c.clone().addScaledVector(dir, Math.min(depth * 0.2, w.pos.distanceTo(c) * 0.1));   // the near face, where the eye lands
+    if (!clear) { best = { w, t, fp }; break; }
+    const side = new THREE.Vector3().crossVectors(dir, UP).normalize().multiplyScalar(Math.max(size.x, size.z) * 0.35);
+    const hits = [c, new THREE.Vector3(c.x, box.max.y, c.z), c.clone().add(side), c.clone().sub(side)].filter((p) => blocked(stage, box, p, w.pos, own)).length;
+    if (!best || hits < best.hits) best = { w, t, fp, hits };                       // all blocked: the least blocked, the asked-for angle on a tie
+    if (!hits) break;
+  }
+  const r = (v) => v.toArray().map((x) => Math.round(x * 1000) / 1000);
+  return { pos: r(best.w.pos), tgt: r(best.w.tgt), focus: r(best.fp), tall: { pos: r(best.t.pos), tgt: r(best.t.tgt), back: 1 }, ...extra };
+}
+
+/* ---------- a vocabulary of angles: each is frame() with taste baked in; any option still overrides ---------- */
+const establishing = (stage, set, o) => frame(stage, set, { fill: 1, from: 'front', height: 'high', clear: false, ...o });
+const threeQuarter = (stage, s, o) => frame(stage, s, { fill: 0.55, from: 'front-left', height: 14, ...o });
+const eyeLevel = (stage, s, o) => frame(stage, s, { fill: 0.7, from: 'front', height: 'eye', ...o });
+const lowHero = (stage, s, o) => frame(stage, s, { fill: 0.72, from: 'front-right', height: 'ground', lens: Math.max(22, stage.options.lens - 3), aim: [0, -0.1], ...o });
+const topDown = (stage, s, o) => frame(stage, s, { fill: 0.85, from: 'front', height: 'top', clear: false, ...o });
+const macro = (stage, s, o) => frame(stage, s, { fill: 0.95, from: 'front-left', height: 8, lens: Math.min(32, stage.options.lens + 4), blur: 1.6, ...o });
+const tiltShift = (stage, s, o) => frame(stage, s, { fill: 1.1, from: 'front', height: 46, lens: Math.min(32, stage.options.lens + 4), blur: 2.6, clear: false, ...o });
+// Over a character's shoulder toward what it looks at. The shoulder stays soft in the foreground; focus is on the target.
+function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, lens, ...extra } = {}) {
+  const a = boxOf(stage, who), ac = a.getCenter(new THREE.Vector3()), as = a.getSize(new THREE.Vector3());
+  const tb = boxOf(stage, target), tc = tb.getCenter(new THREE.Vector3()), L = lens ?? stage.options.lens;
+  const fwd = tc.clone().sub(ac).setY(0).normalize(), right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), h = as.y;
+  const w = Math.abs(as.x * right.x) + Math.abs(as.z * right.z), deep = Math.abs(as.x * fwd.x) + Math.abs(as.z * fwd.z);   // shoulder width, and depth along the look
+  const S = ac.clone().setY(a.max.y - h * 0.15).addScaledVector(right, side * w * 0.55);   // just past the shoulder, so the line of sight grazes it
+  const dir = S.clone().sub(tc).normalize(), r = (v) => v.toArray().map((x) => Math.round(x * 1000) / 1000);
+  const make = (aspect) => {
+    const [th, tv] = tans(L, aspect), near = S.distanceTo(tc) + (deep * 0.5 + Math.max(h, w * 0.5) / (tv * 1.8)) * back;   // the character fills about the frame's height
+    const D = Math.max(near, Math.min(fitDistance(tb, tc, dir, th, tv, fill).d, near + (w + h) * back));   // the target fits, but the shoulder stays big
+    return { pos: r(tc.clone().addScaledVector(dir, D).addScaledVector(UP, h * 0.08)), tgt: r(tc.clone().lerp(S, 0.12)) };
+  };
+  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1 }, ...(lens ? { lens } : {}), ...extra };
+}
+
+/* ---------- moves: shot.move = one move or a list. Each gets (k 0..1 through the shot, t, rig {pos, tgt, focus}, stage) ---------- */
+// ease: 'soft' (default, the kit's half ease), 'linear', 'in', 'out', 'snap' (hold, move in the middle, hold) or a function
+const EASE = { soft: (k) => lerp(k, easeInOut(k), 0.5), linear: (k) => k, in: (k) => k * k, out: (k) => 1 - (1 - k) * (1 - k), snap: (k) => smooth(0.3, 0.7, k) };
+const mv = (fn, ease = 'soft') => { const E = typeof ease === 'function' ? ease : EASE[ease]; return (k, t, rig, stage) => fn(E(clamp01(k)), rig, t, stage); };
+const dist = (rig) => rig.pos.distanceTo(rig.tgt);
+const rightOf = (rig) => new THREE.Vector3().crossVectors(rig.tgt.clone().sub(rig.pos), UP).normalize();
+
+// push in: the camera creeps a share of the way to the subject (keep it under 0.15)
+const pushIn = (amount = 0.1, { ease } = {}) => mv((e, r) => r.pos.lerp(r.tgt, amount * e), ease);
+// pull back to reveal: starts close (amount of the way in) and ends on the framed shot
+const pullBack = (amount = 0.3, { ease } = {}) => mv((e, r) => r.pos.lerp(r.tgt, amount * (1 - e)), ease);
+// orbit: swing deg round the subject, centred on the framed angle; rise adds degrees of height over the move (an arc)
+const orbit = (deg = 16, { rise = 0, ease } = {}) => mv((e, r) => {
+  const off = r.pos.clone().sub(r.tgt), len = off.length(), el = Math.asin(off.y / len) + rise * D2R * (e - 0.5);
+  const az = Math.atan2(off.x, off.z) + deg * D2R * (e - 0.5), h = Math.cos(el) * len;
+  r.pos.set(r.tgt.x + Math.sin(az) * h, r.tgt.y + Math.sin(el) * len, r.tgt.z + Math.cos(az) * h);
+}, ease);
+// crane: rise by a share of the distance, tilting down a little so the subject stays in
+const crane = (up = 0.2, { ease } = {}) => mv((e, r) => { const d = dist(r) * up * e; r.pos.y += d; r.tgt.y += d * 0.3; }, ease);
+// dolly: slide sideways (positive is camera-right) by a share of the distance, centred on the framed shot. Near things slip past.
+const dolly = (side = 0.12, { ease } = {}) => mv((e, r) => { const s = rightOf(r).multiplyScalar(dist(r) * side * (e - 0.5)); r.pos.add(s); r.tgt.add(s); }, ease);
+// follow a moving object: the camera keeps its offset and travels with it; pan: true keeps the camera put and only turns.
+// amount below 1 lets the subject drift in the frame, like a slightly late operator.
+const follow = (ob, { amount = 1, pan = false } = {}) => (k, t, r, stage) => {
+  const p = pointOf(stage, ob), d = p.clone().sub(r.tgt).multiplyScalar(amount);
+  r.tgt.add(d); if (!pan) r.pos.add(d); r.focus.copy(p);
+};
+// rack focus: the sharp plane slides from a to b between at[0] and at[1] of the shot while the camera holds. blur: a shallower lens, so it shows
+const rack = (a, b, { at = [0.35, 0.65], blur = 1.8 } = {}) => (k, t, r, stage) => { r.blur = blur; r.focus.copy(pointOf(stage, a).lerp(pointOf(stage, b), smooth(at[0], at[1], k))); };
+// wobble: someone keeps nudging the tripod. Steps every ~every seconds, a fraction of a percent of the distance.
+const h1 = (n, s) => { const x = Math.sin(n * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x) - 0.5; };
+const wobble = (size = 1, { every = 0.8 } = {}) => (k, t, r) => {
+  const n = Math.floor(t / every + h1(Math.floor(t / every), 9) * 0.6), d = dist(r) * 0.006 * size;
+  r.pos.add(new THREE.Vector3(h1(n, 1), h1(n, 2) * 0.6, h1(n, 3)).multiplyScalar(d)); r.tgt.add(new THREE.Vector3(h1(n, 4), h1(n, 5), h1(n, 6)).multiplyScalar(d * 0.4));
+};
+
+/* ---------- coverage: a watchable film for one line ---------- */
+// coverage(stage, { hero, set, other, detail, prefix: '', film: true, seconds }) registers wide, medium, close, detail, top, orbit
+// (plus 'over' when other is given: over its shoulder toward the hero) and films them in that order, about 20 seconds,
+// or `seconds` long in all. A shot you already named (stage.shot('close', ...) before this call) is kept as yours.
+function coverage(stage, { hero, set, other, detail, prefix = '', film = true, seconds } = {}) {
+  const hb = boxOf(stage, hero), hs = hb.getSize(new THREE.Vector3()), hc = hb.getCenter(new THREE.Vector3());
+  const part = detail ?? new THREE.Box3(new THREE.Vector3(hc.x - hs.x * 0.3, hb.min.y + hs.y * 0.55, hc.z), new THREE.Vector3(hc.x + hs.x * 0.3, hb.max.y, hb.max.z));   // upper front: usually the face
+  const around = hb.clone().expandByVector(new THREE.Vector3(hs.y * 2.5, 0, hs.y * 2.5)).intersect(setBox(stage));   // the hero and its neighbourhood
+  const list = [
+    ['wide', () => establishing(stage, set, { move: pushIn(0.06) }), 4.5],
+    ['medium', () => threeQuarter(stage, hero), 3],
+    other && other !== hero && ['over', () => overShoulder(stage, other, hero), 3],
+    ['close', () => eyeLevel(stage, hero, { fill: 0.8, from: 'front-right', turn: -15, move: wobble(0.6) }), 3],
+    ['detail', () => macro(stage, part), 2],
+    ['top', () => topDown(stage, around), 3],
+    ['orbit', () => frame(stage, hero, { fill: 0.5, from: 'front-left', height: 18, move: orbit(26) }), 4.5],
+  ].filter(Boolean);
+  for (const [n, make, sec] of list) if (!stage.shots[prefix + n]) stage.shot(prefix + n, { ...make(), seconds: sec });
+  const cuts = list.map(([n, , sec]) => ({ shot: prefix + n, seconds: stage.shots[prefix + n].seconds ?? sec }));
+  const k = seconds ? seconds / cuts.reduce((a, c) => a + c.seconds, 0) : 1, fps = stage.options.fps;
+  if (film) stage.film(cuts.map((c) => ({ ...c, seconds: Math.max(1, Math.round(c.seconds * k * fps) / fps) })));   // whole clay frames, a second at least
+  return list.map(([n]) => prefix + n);
+}
+
+return { setBox, landBox, boxOf, frame, establishing, threeQuarter, eyeLevel, lowHero, topDown, macro, tiltShift, overShoulder, pushIn, pullBack, orbit, crane, dolly, follow, rack, wobble, coverage };
+})();
+const m2 = (() => {
+// clay-bounce.js: light bounced off nearby clay, ray traced on the GPU.
+// A real set is lit twice: by the lamps, then by everything the lamps hit. A red awning tints the cat under it, a lantern
+// lights the stall, the floor warms the underside of a chin. Without this the kit fakes it with one even "ground" colour.
+// Here, for every point the camera sees, rays go out over its hemisphere; where one hits clay, the light on that clay
+// (the key with its shadow, the fill, the sky, the lamps, and its own glow) comes back in that clay's colour.
+// The clay shader adds the result under its own surface, so prints, seams and lint stay exactly as they are.
+//
+// Cheap where it counts: the set is split in two. What never moves (ground, buildings, most props) is packed once; only
+// what moves (puppets, boats, doors) is repacked each frame. A piece joins the moving half the first time it moves.
+// The tracer times itself once and gives up rays, then resolution, until a frame fits its budget, so a weak GPU gets a
+// softer bounce instead of a much slower render.
+// Uses three-mesh-bvh (MIT) from the CDN. Use: const b = await bounce(stage); b.update() before each frame; b.dispose().
+const THREE = x0;
+const { FullScreenQuad } = x11;
+const { bounceLight } = m0;
+
+// three-mesh-bvh is fetched only when something asks for bounce light, so pages that never trace never download it.
+const BVH_URL = 'https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js';
+let lib = null;
+const ready = () => (lib ??= import(BVH_URL));
+
+const quadVS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const LAMPS = 8, ROW = 1024;                                                         // ROW: glow table width, one texel a piece
+
+// What the camera sees: world position (w = 1 where there is a surface) and world normal, from the centre of the lens.
+const gbufVS = /* glsl */`
+#include <common>
+#include <morphtarget_pars_vertex>
+varying vec3 vW, vN;
+void main() {
+  #include <beginnormal_vertex>
+  #include <morphnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  vec4 p = vec4(transformed, 1.); vec3 n = objectNormal;
+  #ifdef USE_INSTANCING
+    p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+  #endif
+  vec4 w = modelMatrix * p; vW = w.xyz; vN = normalize(mat3(modelMatrix) * n);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+// The tracer: uRays cosine-weighted rays a pixel a pass, against both halves of the set; the average light they bring back.
+const traceFS = (BVHShaderGLSL) => /* glsl */`
+precision highp isampler2D; precision highp usampler2D;
+#include <packing>
+${BVHShaderGLSL.common_functions}
+${BVHShaderGLSL.bvh_struct_definitions}
+${BVHShaderGLSL.bvh_ray_functions}
+uniform BVH bvhS, bvhD; uniform sampler2D tAlbS, tAlbD, tGlow, tPos, tNor;
+uniform vec3 uKeyDir, uKeyCol, uFillDir, uFillCol, uSky, uGround; uniform float uPass, uSeed;
+uniform vec3 uLampPos[${LAMPS}], uLampCol[${LAMPS}]; uniform float uLampReach[${LAMPS}], uLampDecay[${LAMPS}]; uniform int uLamps;
+uniform int uRays; uniform float uGlow;
+uniform sampler2D tShadow; uniform mat4 uShadowM; uniform float uShadowOn, uShadowBias, uShadowNormal; uniform vec2 uShadowTexel;
+varying vec2 u;
+// Is the key light reaching p? Read from the key's own shadow map (already drawn), not traced: a texture read, not a second ray.
+float keyLit(vec3 p, vec3 n) {
+  if (uShadowOn < .5) return 1.;
+  vec4 c = uShadowM * vec4(p + n * uShadowNormal, 1.); vec3 s = c.xyz / c.w;
+  if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1. || s.z > 1.) return 1.;
+  float lit = 0.;
+  for (int j = 0; j < 4; j++) { vec2 o = (vec2(float(j % 2), float(j / 2)) - .5) * uShadowTexel * 2.; lit += step(s.z + uShadowBias, unpackRGBAToDepth(texture2D(tShadow, s.xy + o))); }
+  return lit * .25;
+}
+float rnd(inout uint s) { s = s * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return float((w >> 22u) ^ w) / 4294967295.; }
+// the nearest hit in either half; moving: which half it was in
+bool hit(vec3 o, vec3 d, out uvec4 fi, out vec3 fn, out vec3 bc, out float dist, out bool moving) {
+  uvec4 fi2; vec3 fn2, bc2; float side, side2, d2;
+  bool a = bvhIntersectFirstHit(bvhS, o, d, fi, fn, bc, side, dist), b = bvhIntersectFirstHit(bvhD, o, d, fi2, fn2, bc2, side2, d2);
+  moving = b && (!a || d2 < dist);
+  if (moving) { fi = fi2; fn = fn2; bc = bc2; dist = d2; }
+  return a || b;
+}
+void main() {
+  vec4 P = texture2D(tPos, u); vec3 N = normalize(texture2D(tNor, u).xyz);
+  if (P.w < .5) { gl_FragColor = vec4(0.); return; }
+  uint s = uint(gl_FragCoord.x) * 1973u + uint(gl_FragCoord.y) * 9277u + uint(uPass) * 26699u + uint(uSeed) * 111u;
+  vec3 T = normalize(abs(N.y) < .99 ? cross(N, vec3(0., 1., 0.)) : cross(N, vec3(1., 0., 0.))), B = cross(N, T), sum = vec3(0.);
+  float eps = 1e-3 * (1. + length(P.xyz));
+  for (int r = 0; r < 64; r++) {
+    if (r >= uRays) break;
+    float a = rnd(s) * 6.2831853, q = rnd(s), rr = sqrt(q);
+    vec3 d = normalize(T * cos(a) * rr + B * sin(a) * rr + N * sqrt(1. - q));
+    uvec4 fi; vec3 fn, bc; float dist; bool moving;
+    if (!hit(P.xyz + N * eps, d, fi, fn, bc, dist, moving)) continue;                // the sky: the sky light already covers it
+    vec3 h = P.xyz + N * eps + d * dist, n = normalize(fn) * (dot(fn, d) > 0. ? -1. : 1.);
+    vec4 AP = moving ? textureSampleBarycoord(tAlbD, bc, fi.xyz) : textureSampleBarycoord(tAlbS, bc, fi.xyz);   // albedo, and which piece
+    vec3 A = AP.rgb; int id = int(AP.a + .5);
+    vec3 G = texelFetch(tGlow, ivec2(id % ${ROW}, id / ${ROW}), 0).rgb, E = vec3(0.);
+    float k = dot(n, uKeyDir);
+    if (k > 0.) E += uKeyCol * k * keyLit(h, n);
+    E += uFillCol * max(0., dot(n, uFillDir)) + mix(uGround, uSky, .5 + .5 * n.y);
+    for (int i = 0; i < ${LAMPS}; i++) {
+      if (i >= uLamps) break;
+      vec3 l = uLampPos[i] - h; float ld = length(l), c = dot(n, l / ld);
+      if (c > 0.) E += uLampCol[i] * c / max(pow(ld, uLampDecay[i]), .01) * pow(clamp(1. - pow(ld / uLampReach[i], 4.), 0., 1.), 2.);
+    }
+    sum += A * E * .31830989 + G * uGlow;                                             // light leaving the hit: Lambert (albedo / π) plus its glow
+  }
+  gl_FragColor = vec4(sum / float(uRays), 1.);
+}`;
+
+// A wide, edge-aware blur: neighbours count only if they are on nearly the same surface.
+const blurFS = /* glsl */`
+uniform sampler2D tIn, tPos, tNor; uniform vec2 uStep; uniform float uPasses, uScale; varying vec2 u;
+void main() {
+  vec4 P = texture2D(tPos, u); vec3 N = texture2D(tNor, u).xyz;
+  if (P.w < .5) { gl_FragColor = vec4(0.); return; }
+  vec3 sum = vec3(0.); float wsum = 0.;
+  for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+    vec2 o = u + vec2(float(i), float(j)) * uStep;
+    vec4 Q = texture2D(tPos, o); if (Q.w < .5) continue;
+    float w = exp(-float(i * i + j * j) / 8.) * pow(max(0., dot(N, texture2D(tNor, o).xyz)), 8.) * exp(-abs(dot(Q.xyz - P.xyz, N)) / uScale - distance(Q.xyz, P.xyz) / (uScale * 6.));
+    sum += texture2D(tIn, o).rgb * w; wsum += w;
+  }
+  gl_FragColor = vec4(sum / max(wsum, 1e-5) / uPasses, 1.);
+}`;
+
+// A coarse stand-in for a shape: its points snapped to a grid a tenth of its size (never coarser than a fiftieth of the
+// set, so the ground keeps its hills) and merged. Bounce light is
+// soft, so the tracer cannot tell, and it has roughly a tenth of the triangles to pack, move and search.
+const proxies = new WeakMap();
+function proxy(g, most) {
+  if (proxies.has(g)) return proxies.get(g);
+  const src = g.attributes.position, col = g.attributes.color, idx = g.index?.array, n = idx ? idx.length : src.count;
+  let out;
+  if (n < 300) out = { pos: src.array, col: col ? col : null, idx: idx ?? null, v: src.count, i: n };
+  else {
+    g.computeBoundingBox(); const b = g.boundingBox, size = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) || 1, cs = Math.min(size / 10, most);
+    const map = new Map(), sum = [], cnt = [], csum = [], remap = new Int32Array(src.count);
+    for (let i = 0; i < src.count; i++) {
+      const x = src.getX(i), y = src.getY(i), z = src.getZ(i), k = Math.floor((x - b.min.x) / cs) + ',' + Math.floor((y - b.min.y) / cs) + ',' + Math.floor((z - b.min.z) / cs);
+      let c = map.get(k); if (c === undefined) { c = cnt.length; map.set(k, c); cnt.push(0); sum.push(0, 0, 0); csum.push(0, 0, 0); }
+      cnt[c]++; sum[c * 3] += x; sum[c * 3 + 1] += y; sum[c * 3 + 2] += z;
+      if (col) { csum[c * 3] += col.getX(i); csum[c * 3 + 1] += col.getY(i); csum[c * 3 + 2] += col.getZ(i); }
+      remap[i] = c;
+    }
+    const v = cnt.length, pos = new Float32Array(v * 3), cc = col ? new Float32Array(v * 3) : null, tri = [];
+    for (let c = 0; c < v; c++) for (let a = 0; a < 3; a++) { pos[c * 3 + a] = sum[c * 3 + a] / cnt[c]; if (cc) cc[c * 3 + a] = csum[c * 3 + a] / cnt[c]; }
+    for (let t = 0; t < n; t += 3) { const a = remap[idx ? idx[t] : t], b2 = remap[idx ? idx[t + 1] : t + 1], c = remap[idx ? idx[t + 2] : t + 2]; if (a !== b2 && b2 !== c && a !== c) tri.push(a, b2, c); }
+    out = { pos, col: cc && new THREE.BufferAttribute(cc, 3), idx: new Uint32Array(tri), v, i: tri.length };
+  }
+  proxies.set(g, out); return out;
+}
+
+// bounce(stage, { rays, passes, scale, strength, glow, budget })
+//   rays a pass, passes a frame, and the size of the traced picture (a share of the render): the most it will spend.
+//   budget: milliseconds a frame the tracing may take on this GPU; over it, the tracer drops passes, then resolution.
+//   strength: how much of it to add (default stage.bounce, else 1). glow: how brightly glowing clay lights its
+//   neighbours; a lantern looks far brighter than its colour (bloom), so 2.5 makes the light it throws match it.
+// update() traces the current frame. show() hands the last trace to the clay again (after something else used it).
+// off() stops adding it; dispose() lets it go. info: what it settled on.
+async function bounce(stage, o) {
+  const m = await ready();
+  return make(stage, o, m);
+}
+function make(stage, { rays = 8, passes = 4, scale = 0.3, strength, glow = 2.5, budget = 60 } = {}, { MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, BVHShaderGLSL, CENTER }) {
+  const { renderer, camera } = stage, { scene, key, hemi, fill } = stage.rig;
+  const rt = (filter = THREE.NearestFilter, depth = false) => new THREE.WebGLRenderTarget(2, 2, { type: THREE.FloatType, minFilter: filter, magFilter: filter, depthBuffer: depth });
+  const pos = rt(THREE.NearestFilter, true), nor = rt(THREE.NearestFilter, true), out = rt(THREE.LinearFilter);
+  const acc = [rt()];
+  const gmat = (which) => new THREE.ShaderMaterial({ vertexShader: gbufVS, fragmentShader: `varying vec3 vW, vN; void main(){ gl_FragColor = ${which}; }` });
+  const posMat = gmat('vec4(vW, 1.)'), norMat = gmat('vec4(normalize(vN) * (gl_FrontFacing ? 1. : -1.), 1.)');
+  const half = () => ({ u: new MeshBVHUniformStruct(), alb: new FloatVertexAttributeTexture(), geo: null, bvh: null, parts: [] });
+  const S = half(), D = half();
+  const glowData = new Float32Array(ROW * 4 * 4), glowTex = new THREE.DataTexture(glowData, ROW, 4, THREE.RGBAFormat, THREE.FloatType);
+  const lampU = { pos: Array.from({ length: LAMPS }, () => new THREE.Vector3()), col: Array.from({ length: LAMPS }, () => new THREE.Vector3()), reach: new Array(LAMPS).fill(1), decay: new Array(LAMPS).fill(2) };
+  const trace = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: quadVS, fragmentShader: traceFS(BVHShaderGLSL), uniforms: {
+    bvhS: { value: S.u }, bvhD: { value: D.u }, tAlbS: { value: S.alb }, tAlbD: { value: D.alb }, tGlow: { value: glowTex },
+    tPos: { value: pos.texture }, tNor: { value: nor.texture },
+    uKeyDir: { value: new THREE.Vector3() }, uKeyCol: { value: new THREE.Vector3() }, uFillDir: { value: new THREE.Vector3() }, uFillCol: { value: new THREE.Vector3() },
+    uSky: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uPass: { value: 0 }, uSeed: { value: 0 }, uRays: { value: rays },
+    tShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowBias: { value: 0 }, uShadowNormal: { value: 0 }, uShadowTexel: { value: new THREE.Vector2(1e-3, 1e-3) },
+    uLampPos: { value: lampU.pos }, uLampCol: { value: lampU.col }, uLampReach: { value: lampU.reach }, uLampDecay: { value: lampU.decay }, uLamps: { value: 0 }, uGlow: { value: glow } }, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }));
+  const blur = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: quadVS, fragmentShader: blurFS, uniforms: {
+    tIn: { value: null }, tPos: { value: pos.texture }, tNor: { value: nor.texture }, uStep: { value: new THREE.Vector2() }, uPasses: { value: passes }, uScale: { value: 0.1 } } }));
+
+  // The traced world: every clay mesh that casts or catches a shadow (the ground too), instances unrolled. Each piece remembers where it was, so a piece
+  // that moves can be moved to the half that is repacked every frame.
+  let pieces = [], sig = '', W = 2, H = 2, timed = 0, frames = 0;
+  const moving = new Set(), tmpM = new THREE.Matrix4(), col = new THREE.Color(), ic = new THREE.Color();
+  const casters = () => { const l = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isInstancedMesh) && (o.castShadow || o.receiveShadow) && o.geometry?.attributes.position && !o.userData.backdrop && o.material && !Array.isArray(o.material)) l.push(o); }); return l; };
+  const snap = (p) => { p.m = p.o.matrixWorld.elements.slice(); p.ver = p.o.isInstancedMesh ? p.o.instanceMatrix.version : 0; };
+  const moved = (p) => { const e = p.o.matrixWorld.elements; if (p.o.isInstancedMesh && p.o.instanceMatrix.version !== p.ver) return true; for (let i = 0; i < 16; i++) if (Math.abs(e[i] - p.m[i]) > 1e-5) return true; return false; };
+  function pack(Hf, list) {                                                           // one half: geometry, albedo, piece ids, and its BVH
+    Hf.parts = list; let nv = 0, ni = 0;
+    for (const p of list) { p.g = proxy(p.o.geometry, (stage.options.radius ?? 10) / 50); p.n = p.o.isInstancedMesh ? p.o.count : 1; p.v = p.g.v; p.i = p.g.i; p.at = nv; nv += p.v * p.n; ni += p.i * p.n; }
+    if (!nv) {                                                                         // nothing here: one speck far below the set, so the shader still has a tree
+      Hf.geo?.dispose(); Hf.geo = new THREE.BufferGeometry();
+      Hf.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1e5, 0, 1e-3, -1e5, 0, 0, -1e5, 1e-3]), 3));
+      Hf.geo.setAttribute('albedo', new THREE.BufferAttribute(new Float32Array(12), 4));
+      Hf.geo.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2]), 1));
+    } else {
+      const P = new Float32Array(nv * 3), Al = new Float32Array(nv * 4), I = new Uint32Array(ni);
+      let k = 0;
+      for (const p of list) {
+        const idx = p.g.idx, c = p.g.col, m = p.o.material;
+        for (let j = 0; j < p.n; j++) {
+          const base = p.at + j * p.v;
+          for (let t = 0; t < p.i; t++) I[k++] = base + (idx ? idx[t] : t);
+          if (p.o.isInstancedMesh && p.o.instanceColor) p.o.getColorAt(j, ic); else ic.setRGB(1, 1, 1);
+          const mc = m.color ?? col.setRGB(1, 1, 1), r0 = mc.r * ic.r, g0 = mc.g * ic.g, b0 = mc.b * ic.b, vc = c && m.vertexColors;
+          for (let t = 0; t < p.v; t++) { const o = (base + t) * 4;
+            Al[o] = vc ? r0 * c.getX(t) : r0; Al[o + 1] = vc ? g0 * c.getY(t) : g0; Al[o + 2] = vc ? b0 * c.getZ(t) : b0; Al[o + 3] = p.id; }
+        }
+      }
+      Hf.geo?.dispose(); Hf.geo = new THREE.BufferGeometry();
+      Hf.geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); Hf.geo.setAttribute('albedo', new THREE.BufferAttribute(Al, 4));
+      Hf.geo.setIndex(new THREE.BufferAttribute(I, 1));
+      place(Hf);
+    }
+    Hf.bvh = new MeshBVH(Hf.geo, { strategy: CENTER, maxLeafTris: 8 }); info[Hf === S ? 'stillTris' : 'movingTris'] = ni / 3;
+    Hf.alb.updateFrom(Hf.geo.attributes.albedo); Hf.u.updateFrom(Hf.bvh);
+  }
+  function place(Hf) {                                                                // world positions for this frame
+    const P = Hf.geo.attributes.position.array;
+    for (const p of Hf.parts) {
+      const a = p.g.pos;
+      for (let j = 0; j < p.n; j++) {
+        if (p.o.isInstancedMesh) { p.o.getMatrixAt(j, tmpM); tmpM.premultiply(p.o.matrixWorld); } else tmpM.copy(p.o.matrixWorld);
+        const e = tmpM.elements, base = (p.at + j * p.v) * 3;
+        for (let t = 0; t < p.v; t++) { const x = a[t * 3], y = a[t * 3 + 1], z = a[t * 3 + 2], o = base + t * 3;
+          P[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+      }
+    }
+    Hf.geo.attributes.position.needsUpdate = true;
+  }
+  function world() {
+    scene.updateMatrixWorld();                                                        // once for everyone: where each piece is this frame
+    const list = casters(), s = list.map((o) => o.uuid + (o.isInstancedMesh ? o.count : '')).join();
+    let still = false;
+    if (s !== sig) {                                                                  // a new cast: number the pieces, pack both halves
+      sig = s; pieces = list.slice(0, ROW * 4).map((o, id) => ({ o, id }));
+      pieces.forEach(snap);
+      still = true;
+    } else {
+      for (const p of pieces) if (!moving.has(p.o.uuid) && moved(p)) { moving.add(p.o.uuid); still = true; }
+    }
+    if (still) { pack(S, pieces.filter((p) => !moving.has(p.o.uuid))); pack(D, pieces.filter((p) => moving.has(p.o.uuid))); }
+    else if (D.parts.length) { place(D); D.bvh.refit(); D.u.updateFrom(D.bvh); }
+    glowData.fill(0);                                                                 // glow: one texel a piece, so lamps can dim without repacking anything
+    for (const p of pieces) { const m = p.o.material; if (m.emissive && m.emissiveIntensity > 0) { glowData[p.id * 4] = m.emissive.r * m.emissiveIntensity; glowData[p.id * 4 + 1] = m.emissive.g * m.emissiveIntensity; glowData[p.id * 4 + 2] = m.emissive.b * m.emissiveIntensity; } }
+    glowTex.needsUpdate = true;
+    return still;
+  }
+
+  const sync = () => { const gl = renderer.getContext(), px = new Float32Array(4); renderer.readRenderTargetPixels(acc[0], 0, 0, 1, 1, px); return gl; };
+  function update() {
+    const repacked = world();
+    W = Math.max(2, Math.round(renderer.domElement.width * scale)); H = Math.max(2, Math.round(renderer.domElement.height * scale));
+    for (const t of [pos, nor, ...acc, out]) if (t.width !== W || t.height !== H) t.setSize(W, H);
+    // what the centre of the lens sees
+    const keep = { o: scene.overrideMaterial, bg: scene.background, rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sm: renderer.shadowMap.autoUpdate, sn: renderer.shadowMap.needsUpdate };
+    const hidden = []; scene.traverse((o) => { if (o.userData.backdrop && o.visible) { o.visible = false; hidden.push(o); } });
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = keep.sn; scene.background = null; renderer.setClearColor(0, 0);
+    for (const [t, m] of [[pos, posMat], [nor, norMat]]) { scene.overrideMaterial = m; renderer.setRenderTarget(t); renderer.clear(); renderer.render(scene, camera); renderer.shadowMap.needsUpdate = false; }
+    hidden.forEach((o) => { o.visible = true; });
+    scene.overrideMaterial = keep.o; scene.background = keep.bg; renderer.setClearColor(keep.cc, keep.ca);
+    renderer.shadowMap.autoUpdate = keep.sm; renderer.shadowMap.needsUpdate = keep.sn;
+    // the lights, as they are now
+    const T = trace.material.uniforms;
+    T.uKeyDir.value.subVectors(key.position, key.target.position).normalize(); T.uKeyCol.value.set(key.color.r, key.color.g, key.color.b).multiplyScalar(key.intensity);
+    T.uFillDir.value.subVectors(fill.position, fill.target.position).normalize(); T.uFillCol.value.set(fill.color.r, fill.color.g, fill.color.b).multiplyScalar(fill.intensity);
+    T.uSky.value.set(hemi.color.r, hemi.color.g, hemi.color.b).multiplyScalar(hemi.intensity); T.uGround.value.set(hemi.groundColor.r, hemi.groundColor.g, hemi.groundColor.b).multiplyScalar(hemi.intensity);
+    let nl = 0; scene.traverseVisible((o) => { if (o.isPointLight && o.intensity > 0 && nl < LAMPS) { o.getWorldPosition(lampU.pos[nl]); lampU.col[nl].set(o.color.r, o.color.g, o.color.b).multiplyScalar(o.intensity); lampU.reach[nl] = o.distance || 1e6; lampU.decay[nl] = o.decay; nl++; } });
+    const sm = key.shadow.map; T.uShadowOn.value = key.castShadow && sm ? 1 : 0;
+    if (sm) { T.tShadow.value = sm.texture; T.uShadowM.value.copy(key.shadow.matrix); T.uShadowBias.value = key.shadow.bias; T.uShadowNormal.value = key.shadow.normalBias; T.uShadowTexel.value.set(1 / sm.width, 1 / sm.height); }
+    T.uLamps.value = nl; T.uSeed.value = 0;                                          // the same rays every frame: the noise stays put instead of crawling
+    // On the second frame (shaders compiled, set packed), time one pass and fit the work to the budget.
+    const timeIt = !timed && !repacked && ++frames > 1;                              // not the first frame (shaders compile) nor one that repacked (uploads)
+    let t0 = 0, done = 0; if (timeIt) { sync(); t0 = performance.now(); timed = 1; }
+    renderer.setRenderTarget(acc[0]); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.setClearColor(keep.cc, keep.ca);
+    for (let i = 0; i < passes; i++, done++) {                                       // each pass adds its light on top of the last
+      T.uPass.value = i; trace.render(renderer);
+      if (timeIt && i === 0) { sync(); fit(performance.now() - t0); renderer.setRenderTarget(acc[0]); }
+    }
+    const Bu = blur.material.uniforms; Bu.tIn.value = acc[0].texture; Bu.uStep.value.set(1 / W, 1 / H); Bu.uPasses.value = done; Bu.uScale.value = Math.max(0.01, key.shadow.camera.right * 0.012);   // about a thumb on a typical set
+    renderer.setRenderTarget(out); blur.render(renderer);
+    renderer.setRenderTarget(keep.rt);
+    camera.updateMatrixWorld(); bounceLight.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    show();
+  }
+  // One pass took ms. Keep as many passes as fit the budget; if even one does not, trace fewer rays, then a smaller picture.
+  function fit(ms) {
+    info.passMs = Math.round(ms * 10) / 10;
+    if (ms * passes <= budget) return;
+    passes = Math.max(1, Math.floor(budget / ms));
+    let over = ms / budget;
+    if (over > 1 && rays > 2) { const r = Math.max(2, Math.floor(rays / over)); over *= r / rays; rays = r; trace.material.uniforms.uRays.value = rays; }
+    if (over > 1) scale = Math.max(0.18, scale / Math.sqrt(over));
+    Object.assign(info, { rays, passes, scale: Math.round(scale * 100) / 100 });
+  }
+  function show() {
+    bounceLight.tex.value = out.texture; bounceLight.pos.value = pos.texture; bounceLight.res.value.set(W, H);
+    bounceLight.on.value = typeof strength === 'number' ? strength : stage.bounce ?? 1;
+  }
+  function dispose() {
+    off(); bounceLight.tex.value = bounceLight.pos.value = null;
+    [pos, nor, ...acc, out].forEach((t) => t.dispose()); [posMat, norMat, trace.material, blur.material].forEach((m) => m.dispose()); trace.dispose(); blur.dispose();
+    for (const Hf of [S, D]) { Hf.u.dispose(); Hf.alb.dispose(); Hf.geo?.dispose(); }
+    glowTex.dispose();
+  }
+  const off = () => { bounceLight.on.value = 0; };
+  const info = { rays, passes, scale };
+  return { update, show, off, dispose, info, get moving() { return moving.size; } };
+}
+
+return { ready, bounce };
+})();
+const m8 = (() => {
 // Worked example: San Francisco. Real coastline, hills and landmark positions; toy-sized landmarks.
 // stage.trueScale(true) morphs every height and width to the real city's proportions.
 // One unit is 400 real metres. x runs east, z runs south.
 const { model, scatter, land, geo, coast, face, track, rng, wave, hop, noise, fbm, lerp, lin, smooth, clamp01, squash, THREE } = m0;
-const { tabletop } = m6;
+const { tabletop } = m9;
 
 const settings = { radius: 20, centre: [0, 0, -1], thumb: 0.9, lens: 27, mood: 'golden', sun: -32, haze: [26, 74], focus: 1.15 };
 
@@ -2220,7 +2809,7 @@ function scene(stage) {
 
 return { default: scene, settings };
 })();
-const m3 = (() => {
+const m6 = (() => {
 // clay-panel.js: an optional control strip. Cameras (with Walk and Drag to look), frame shape, time of day, "take it apart" switches, Save video.
 const { MOODS, FORMATS, SHAPES } = m0;
 
@@ -2236,6 +2825,7 @@ const PARTS = [
   ['flicker', 'Light flicker', 'Off: perfectly steady lamps and tripod'],
   ['grain', 'Film grain', 'Off: clean and digital'],
 ];
+// The Director (clay-director.js) opens from here: a timeline to retime, reorder and reframe the film's cuts.
 // One row: what you are looking at on the left (camera, frame, time of day), what you can do on the right.
 // On a narrow screen the right side folds into a More button, so it never wraps to a second row.
 const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
@@ -2257,6 +2847,8 @@ const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:
 .cp-hint{display:inline-block;margin-bottom:8px;padding:8px 12px;border-radius:12px;background:#352a40e6;color:#fffaf3;font-weight:400}
 .cp-pad{position:fixed;right:20px;bottom:76px;z-index:5;width:112px;height:112px;border-radius:50%;background:#fffaf3aa;box-shadow:0 4px 14px #35204a33;touch-action:none;cursor:grab}
 .cp-pad i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:#352a40;pointer-events:none}
+.cp-slide{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;padding:6px 8px 10px;margin-bottom:6px;border-bottom:1px solid #35204a14}
+.cp-slide small{grid-column:1/-1}.cp-box .cp-slide input{grid-column:1/-1;width:100%;height:24px;accent-color:#7a5cff;margin:2px 0}.cp-slide output{font-variant-numeric:tabular-nums;color:#6d6078}
 .cp[hidden],.cp [hidden],.cp-pad[hidden]{display:none!important}
 @media (max-width:940px){.cp-pad.cp-under{visibility:hidden}}`;
 
@@ -2274,6 +2866,14 @@ function panel(stage, { save, extra } = {}) {
     box.append(el('label', {}, c, el('span', {}, name, el('small', { textContent: off }))));
     return [k, c];
   });
+  // Bounce light: how much light the clay throws back onto its neighbours. Saved with the Director's edits.
+  const bIn = el('input', { type: 'range', min: 0, max: 3, step: 0.1, value: stage.bounce }), bOut = el('output');
+  bIn.setAttribute('aria-label', 'Bounce light');
+  const bShow = () => { const v = +bIn.value; bOut.textContent = v === 0 ? 'Off' : v === 1 ? '1× natural' : v.toFixed(1).replace(/\.0$/, '') + '×'; };
+  bIn.oninput = () => { bShow(); stage.setBounce(+bIn.value); stage.direction = { ...stage.direction, bounce: +bIn.value }; Promise.resolve(m4).then((m) => m.remember(stage)); };
+  bShow();
+  box.prepend(el('div', { className: 'cp-slide' }, el('span', {}, 'Bounce light'), bOut, bIn,
+    el('small', { textContent: stage.bounceLive ? 'Light thrown back off the clay onto its neighbours. Saved with the scene, so final videos match.' : 'Light thrown back off the clay onto its neighbours. This device skips it in the live view; final videos show it.' })));
   const all = el('button', { type: 'button', textContent: 'Switch everything off' });
   all.onclick = () => { const on = boxes.some(([, c]) => !c.checked); boxes.forEach(([k, c]) => { c.checked = on; stage.set(k, on); }); all.textContent = on ? 'Switch everything off' : 'Put it all back'; };
   box.append(all);
@@ -2318,15 +2918,22 @@ function panel(stage, { save, extra } = {}) {
   glb.onclick = async () => {
     glb.disabled = true; glb.textContent = 'Packing the model';
     try {
-      const blob = await (await Promise.resolve(m4)).exportGLB(stage);
+      const blob = await (await Promise.resolve(m7)).exportGLB(stage);
       if (save) await save(blob, 'clay-scene.glb');
       else { const a = el('a', { href: URL.createObjectURL(blob), download: 'clay-scene.glb' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
       glb.textContent = 'Save 3D model';
     } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
     glb.disabled = false;
   };
+  // Director: the panel steps aside while it is open
+  const dir = Object.keys(stage.shots).length ? el('button', { type: 'button', textContent: 'Director' }) : null;
+  if (dir) dir.onclick = async () => {
+    box.hidden = true; apart.setAttribute('aria-expanded', 'false'); root.hidden = true; padEl.hidden = true; directing = true;
+    (await Promise.resolve(m4)).director(stage, { onClose: () => { directing = false; root.hidden = false; padEl.hidden = !stage.walking; dir.focus(); } });
+  };
+  let directing = false;
   const view = el('div', { className: 'cp-view' }, cams, frameAs, mood);
-  const act = el('div', { className: 'cp-do' }, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
+  const act = el('div', { className: 'cp-do' }, ...(dir ? [dir] : []), apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
   const more = el('button', { type: 'button', className: 'cp-more', textContent: 'More' }), openMore = (on) => { act.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); padEl.classList.toggle('cp-under', on); };
   openMore(false); more.onclick = () => openMore(!act.classList.contains('open'));
   act.addEventListener('click', (e) => { if (e.target.closest('button')) openMore(false); }); act.addEventListener('change', () => openMore(false));
@@ -2334,13 +2941,13 @@ function panel(stage, { save, extra } = {}) {
   seat(); phone.addEventListener('change', seat);
   bar.append(view, act, more);
   root.append(box, hint, bar); document.body.append(root, padEl);
-  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
+  addEventListener('keydown', (e) => { if (e.key === 'h' && !e.ctrlKey && !e.metaKey && e.target === document.body && !directing) { root.hidden = !root.hidden; padEl.hidden = root.hidden || !stage.walking; } });
   return root;
 }
 
 return { PARTS, panel };
 })();
-const m4 = (() => {
+const m7 = (() => {
 // clay-export.js: save the set as a 3D model (.glb) for Blender, game engines and 3D viewers.
 //
 // The clay finish (prints, fuzz, grain, lens) is a shader and cannot travel in a file, so the model carries:
@@ -2512,7 +3119,380 @@ function withVC(m, cache) {                                                     
 
 return { exportGLB, saveGLB };
 })();
-const m2 = (() => {
+const m4 = (() => {
+// clay-director.js: the Director. A drawer that opens over the bottom of the page: the film as a strip of cuts on a
+// timeline, a playhead to scrub, and for the chosen cut its shot, length, lens and camera move, plus Reframe (drag the
+// camera where you want it). Drag a cut's right edge to retime it, drag a cut to reorder. Undo, redo, reset.
+// Edits never touch scene.js: they are saved beside it as director.json (by serve.mjs), or in this browser when the
+// page cannot write files, and every page load, capture and bundle applies them over the film scene.js made.
+//   apply(stage, d)      put saved edits on a stage (mount() does this)
+//   director(stage, o)   open the drawer; o.onClose runs when it closes
+//   remember(stage)      save stage.direction now (the panel's light slider uses this)
+const { pushIn, pullBack, orbit, crane, dolly } = m5;
+
+const MOVES = {
+  script: ['As written', null],
+  still: ['Locked off', () => []],
+  'push-in': ['Push in', () => pushIn(0.14)],
+  'pull-back': ['Pull back', () => pullBack(0.3)],
+  'orbit-left': ['Orbit left', () => orbit(-16)],
+  'orbit-right': ['Orbit right', () => orbit(16)],
+  'crane-up': ['Crane up', () => crane(0.2)],
+  slide: ['Slide across', () => dolly(0.14)],
+};
+const FPS = 12, snap = (s) => Math.max(0.5, Math.round(Math.round(s * FPS) / FPS * 1000) / 1000), r1 = (x) => Math.round(x * 10) / 10;
+const add = (a, b, c) => a.map((v, i) => v + b[i] - c[i]);
+
+// One cut as the film wants it: the scene's own cut (with its moves) under the edits.
+function entry(stage, c) {
+  const base = stage.script[c.of]?.shot === c.shot ? stage.script[c.of] : { shot: c.shot };
+  const e = { ...base, shot: c.shot, seconds: c.seconds };
+  if (c.pos) e.pos = c.pos;
+  if (c.tgt) e.tgt = c.tgt;
+  if ('to' in c) e.to = c.to ?? undefined;                                            // null: the shot's own travel removed
+  if (c.tall) e.tall = c.tall;
+  if (c.lens) e.lens = c.lens;
+  if (c.move && c.move !== 'script' && MOVES[c.move]) { e.move = MOVES[c.move][1](); e.to = undefined; }
+  return e;
+}
+const full = (stage, c) => ({ ...stage.shots[c.shot], ...entry(stage, c) });         // the shot itself under the cut
+const cutsOf = (stage) => (stage.script.length ? stage.script : Object.keys(stage.shots).map((shot) => ({ shot, seconds: 4 }))).map((r, of) => ({ shot: r.shot, seconds: r.seconds, of }));
+
+function apply(stage, d) {
+  stage.direction = { ...d };
+  if (typeof d.bounce === 'number') stage.setBounce(d.bounce);
+  const cuts = (d.cuts ?? []).filter((c) => stage.shots[c.shot] && c.seconds > 0);
+  if (cuts.length) stage.film(cuts.map((c) => entry(stage, c)), { edit: true });
+}
+
+// Saving: director.json through serve.mjs; failing that, this browser. listeners hear where it went.
+const KEY = () => 'clay-direction:' + location.pathname, heard = new Set();
+let timer = 0, last = 'none';
+const onSaved = (fn) => { heard.add(fn); fn(last); return () => heard.delete(fn); };
+function remember(stage, wait = 400) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const body = JSON.stringify({ ...stage.direction, saved: Date.now() }, null, 1);
+    let where = 'browser';
+    try { const r = await fetch('director.json', { method: 'PUT', body, headers: { 'content-type': 'application/json' } }); if (r.ok) where = 'file'; } catch { /* a static host or a file */ }
+    if (where === 'file') { try { localStorage.removeItem(KEY()); } catch { /* storage off */ } }
+    else try { localStorage.setItem(KEY(), body); } catch { where = 'nowhere'; }
+    last = where; heard.forEach((f) => f(where, body));
+  }, wait);
+}
+
+const CSS = `.cd{position:fixed;left:16px;right:16px;bottom:16px;z-index:6;color:#352a40;font:500 14px/1.35 system-ui,sans-serif;background:#fffaf3;border-radius:18px;box-shadow:0 8px 30px #35204a33;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;transition:transform .22s ease,opacity .22s ease}
+.cd *{box-sizing:border-box}.cd.cd-out{transform:translateY(24px);opacity:0}
+.cd button,.cd select{font:inherit;color:inherit;min-height:36px;border:0;border-radius:10px;padding:6px 12px;background:#35204a0f;cursor:pointer;white-space:nowrap}
+.cd button:hover,.cd select:hover{background:#35204a1c}.cd button:disabled{opacity:.4;cursor:default;background:#35204a0f}
+.cd button.cd-main{background:#352a40;color:#fffaf3}.cd button.cd-main:hover{background:#4a3c58}
+.cd button:focus-visible,.cd select:focus-visible,.cd input:focus-visible,.cd [tabindex]:focus-visible{outline:3px solid #7a5cff;outline-offset:2px}
+.cd select{appearance:none;-webkit-appearance:none;padding-right:30px;background:#35204a0f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5' fill='none' stroke='%23352a40' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 11px center}
+.cd svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cd-row{display:flex;align-items:center;gap:8px;min-width:0}.cd-grow{flex:1}
+.cd-icon{width:36px;padding:0!important;display:grid;place-items:center}
+.cd-time{font-variant-numeric:tabular-nums;color:#6d6078;font-weight:400;min-width:104px}
+.cd-title{font-weight:650}.cd-status{color:#6d6078;font-weight:400;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-track{position:relative;height:82px;touch-action:none;user-select:none;-webkit-user-select:none}
+.cd-ruler{position:absolute;left:0;right:0;top:0;height:18px;cursor:pointer;border-radius:6px}
+.cd-ruler i{position:absolute;top:2px;font:400 11px/14px system-ui,sans-serif;color:#8a7d95;font-style:normal;transform:translateX(-50%);pointer-events:none}
+.cd-ruler b{position:absolute;bottom:0;width:1px;height:4px;background:#35204a33;pointer-events:none}
+.cd-cuts{position:absolute;left:0;right:0;top:20px;bottom:0}
+.cd-cut{position:absolute;top:0;bottom:0;border-radius:10px;overflow:hidden;background:#ddd2e2 center/cover no-repeat;cursor:grab;padding:0;min-height:0;box-shadow:inset 0 0 0 1px #35204a1a}
+.cd-cut:hover{background-color:#d2c5d9}.cd-cut.cd-drag{cursor:grabbing;z-index:3;box-shadow:0 6px 18px #35204a55;opacity:.92}
+.cd-cut[aria-pressed=true]{box-shadow:inset 0 0 0 3px #7a5cff}
+.cd-cut span{position:absolute;left:5px;bottom:5px;max-width:calc(100% - 10px);padding:1px 7px;border-radius:7px;background:#352a40d9;color:#fffaf3;font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.cd-edge{position:absolute;top:0;bottom:0;width:14px;margin-left:-7px;cursor:ew-resize;z-index:2;display:grid;place-items:center}
+.cd-edge::after{content:'';width:4px;height:26px;border-radius:2px;background:#fffaf3;box-shadow:0 0 0 1px #35204a55;opacity:0;transition:opacity .12s}
+.cd-track:hover .cd-edge::after,.cd-edge.cd-on::after{opacity:1}
+.cd-gap{position:absolute;top:20px;bottom:0;width:3px;margin-left:-1.5px;border-radius:2px;background:#7a5cff;pointer-events:none}
+.cd-head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#e8505b;pointer-events:none;z-index:4}
+.cd-head::before{content:'';position:absolute;top:0;left:-5px;width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#e8505b}
+.cd-tip{position:absolute;top:-6px;transform:translate(-50%,-100%);padding:3px 8px;border-radius:8px;background:#352a40;color:#fffaf3;font-size:12px;pointer-events:none;white-space:nowrap;z-index:5}
+.cd-insp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cd-insp label{display:flex;align-items:center;gap:6px;color:#6d6078;font-weight:400}
+.cd-insp input[type=range]{width:120px;accent-color:#7a5cff}
+.cd-len{display:flex;align-items:center;background:#35204a0f;border-radius:10px}.cd-len button{background:none;width:34px;padding:0}
+.cd-len output{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.cd-sep{width:1px;align-self:stretch;background:#35204a1a;margin:4px 2px}
+.cd-hint{color:#6d6078;font-weight:400}
+@media (max-width:640px){.cd{left:8px;right:8px;bottom:8px;padding:8px}.cd-time{min-width:0}.cd-status{display:none}.cd-insp input[type=range]{width:90px}.cd-wide,.cd-sep{display:none}.cd-narrow{display:inline}}
+.cd-narrow{display:none}`;
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
+  undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 12"/></svg>',
+  redo: '<svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 000 12"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1).replace(/-/g, ' ');
+
+function director(stage, { onClose } = {}) {
+  if (stage._director) return stage._director;
+  const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const btn = (label, icon, on, cls = '') => { const b = el('button', { type: 'button', className: cls, title: label, onclick: on }); b.setAttribute('aria-label', label); if (icon) { b.innerHTML = ICON[icon]; b.classList.add('cd-icon'); } else b.textContent = label; return b; };
+  if (!document.getElementById('cd-css')) document.head.append(el('style', { id: 'cd-css', textContent: CSS }));
+
+  stage.direction ??= {};
+  let cuts = stage.direction.cuts?.length ? structuredClone(stage.direction.cuts).filter((c) => stage.shots[c.shot]) : cutsOf(stage);
+  if (!cuts.length) cuts = cutsOf(stage);
+  let sel = 0, framing = null, pps = 1, gone = false, busy = 0, scrubbing = false;   // busy: a drag is under way, so nothing redraws the strip
+  const past = [], future = [], thumbs = new Map();
+  const was = { controls: stage.controls.enabled };
+  stage.controls.enabled = false;                                                     // dragging the picture would leave the film
+  const filmMode = () => { stage.use('film'); stage.controls.enabled = false; };      // use() hands the mouse back to the orbit camera
+  if (stage.camMode !== 'film' || !stage.hasFilm) { stage.film(cuts.map((c) => entry(stage, c)), { edit: true }); filmMode(); }
+
+  // ---- the pieces
+  const root = el('div', { className: 'cd cd-out' }); root.setAttribute('role', 'region'); root.setAttribute('aria-label', 'Director');
+  const playB = btn('Play', 'play', () => toggle());
+  const time = el('span', { className: 'cd-time' });
+  const status = el('span', { className: 'cd-status' });
+  const undoB = btn('Undo', 'undo', () => undo()), redoB = btn('Redo', 'redo', () => redo());
+  const resetB = btn('Back to the script', null, () => reset(), 'cd-wide');
+  const closeB = btn('Close the Director', 'close', () => close());
+  const head = el('div', { className: 'cd-row' }, playB, time, el('span', { className: 'cd-title cd-wide', textContent: 'Director' }), el('span', { className: 'cd-grow' }), status, undoB, redoB, resetB, closeB);
+  const ruler = el('div', { className: 'cd-ruler' }), lane = el('div', { className: 'cd-cuts' }), playhead = el('div', { className: 'cd-head' });
+  const track = el('div', { className: 'cd-track' }, ruler, lane, playhead);
+  track.tabIndex = 0; track.setAttribute('role', 'slider'); track.setAttribute('aria-label', 'Film time');
+  const insp = el('div', { className: 'cd-insp' });
+  root.append(head, track, insp);
+  document.body.append(root);
+  requestAnimationFrame(() => root.classList.remove('cd-out'));
+
+  // ---- the film
+  const total = () => cuts.reduce((a, c) => a + c.seconds, 0);
+  const starts = () => { let t = 0; return cuts.map((c) => { const s = t; t += c.seconds; return s; }); };
+  const at = (t) => { const s = starts(); let i = 0; while (i < s.length - 1 && t >= s[i + 1]) i++; return i; };
+  function put(keepT = stage.t) {                                                      // hand the cuts to the stage, keep the time
+    stage.film(cuts.map((c) => entry(stage, c)), { edit: true });
+    if (stage.camMode !== 'film') filmMode();
+    stage.goto(Math.min(keepT, total() - 1 / FPS));
+  }
+  function edit(fn) {
+    past.push(JSON.stringify(cuts)); if (past.length > 100) past.shift(); future.length = 0;
+    fn();
+    sel = Math.max(0, Math.min(sel, cuts.length - 1));
+    put(); save(); draw(); shots();
+  }
+  function save() { stage.direction.cuts = cuts; remember(stage); }
+  function undo() { if (!past.length) return; future.push(JSON.stringify(cuts)); cuts = JSON.parse(past.pop()); sel = Math.min(sel, cuts.length - 1); put(); save(); draw(); shots(); }
+  function redo() { if (!future.length) return; past.push(JSON.stringify(cuts)); cuts = JSON.parse(future.pop()); sel = Math.min(sel, cuts.length - 1); put(); save(); draw(); shots(); }
+  function reset() { edit(() => { cuts = cutsOf(stage); }); stage.direction.cuts = null; remember(stage); }
+  const toggle = (on = !stage.playing) => { if (framing) return; stage.playing = on; };
+  const jump = (t) => { stage.playing = false; stage.goto(Math.max(0, Math.min(total() - 1 / FPS, t))); };
+
+  // ---- drawing the strip
+  function draw() {
+    const T = total(), w = track.clientWidth; pps = w / T;
+    lane.replaceChildren(); ruler.replaceChildren();
+    const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * pps >= 46) ?? 60;
+    for (let s = 0; s <= T + 1e-6; s += step) {
+      const x = s * pps; ruler.append(el('b', { style: `left:${x}px` }));
+      if (x > 12 && x < w - 12) ruler.append(el('i', { style: `left:${x}px`, textContent: `${r1(s)}s` }));
+    }
+    const s0 = starts();
+    cuts.forEach((c, i) => {
+      const b = el('button', { type: 'button', className: 'cd-cut', style: `left:${s0[i] * pps + 1.5}px;width:${Math.max(4, c.seconds * pps - 3)}px` }, el('span', { textContent: `${cap(c.shot)} · ${r1(c.seconds)}s` }));
+      b.setAttribute('aria-pressed', String(i === sel)); b.setAttribute('aria-label', `Cut ${i + 1}: ${cap(c.shot)}, ${r1(c.seconds)} seconds`);
+      const th = thumbs.get(i); if (th?.key === key(i)) b.style.backgroundImage = `url(${th.url})`;
+      b.onpointerdown = (e) => grab(e, i, b);
+      b.onkeydown = (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(i); } };
+      lane.append(b);
+      const edge = el('div', { className: 'cd-edge', style: `left:${(s0[i] + c.seconds) * pps}px` }); edge.setAttribute('aria-hidden', 'true');
+      edge.onpointerdown = (e) => stretch(e, i, edge);
+      lane.append(edge);
+    });
+    undoB.disabled = !past.length; redoB.disabled = !future.length;
+    track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(r1(T)));
+    inspector();
+  }
+
+  // ---- pointer work on the strip
+  function scrub(e) {
+    if (e.button > 0 || framing) return;
+    const r = track.getBoundingClientRect(), go = (ev) => jump((ev.clientX - r.left) / pps);
+    track.setPointerCapture(e.pointerId); scrubbing = true; go(e);
+    track.onpointermove = (ev) => { if (track.hasPointerCapture(ev.pointerId)) go(ev); };
+    track.onpointerup = track.onpointercancel = () => { track.onpointermove = null; scrubbing = false; };
+  }
+  ruler.onpointerdown = scrub;
+  lane.onpointerdown = (e) => { if (e.target === lane) scrub(e); };
+  function grab(e, i, b) {                                                            // click: choose the cut. drag: move it.
+    if (e.button > 0 || framing) return;
+    e.preventDefault(); b.setPointerCapture(e.pointerId); busy++;
+    const x0 = e.clientX, s0 = starts(); let moved = false, to = i, gap = null;
+    b.onpointermove = (ev) => {
+      const dx = ev.clientX - x0;
+      if (!moved && Math.abs(dx) < 6) return;
+      moved = true; b.classList.add('cd-drag'); b.style.transform = `translateX(${dx}px)`;
+      const mid = s0[i] * pps + dx + cuts[i].seconds * pps / 2;                         // where the middle of the dragged cut is now
+      to = 0; s0.forEach((s, j) => { if (j !== i && mid > (s + cuts[j].seconds / 2) * pps) to++; });
+      const order = cuts.map((_, j) => j).filter((j) => j !== i); order.splice(to, 0, i);
+      let t = 0; for (const j of order) { if (j === i) break; t += cuts[j].seconds; }
+      gap ??= lane.appendChild(el('div', { className: 'cd-gap' })); gap.style.left = `${t * pps}px`;
+    };
+    b.onpointerup = b.onpointercancel = () => {
+      b.onpointermove = b.onpointerup = b.onpointercancel = null; gap?.remove(); busy--;
+      if (!moved) { sel = i; jump(starts()[i]); draw(); return; }
+      if (to === i) { draw(); return; }
+      edit(() => { const [c] = cuts.splice(i, 1); cuts.splice(to, 0, c); sel = to; });
+    };
+  }
+  function stretch(e, i, edge) {                                                      // drag a cut's right edge: its length
+    if (e.button > 0 || framing) return;
+    e.preventDefault(); e.stopPropagation(); edge.setPointerCapture(e.pointerId); edge.classList.add('cd-on'); busy++;
+    const x0 = e.clientX, len0 = cuts[i].seconds, keepPps = pps, tip = el('div', { className: 'cd-tip' }); track.append(tip);
+    let len = len0;
+    const show = () => {                                                              // slide this cut and everything after it, at the old scale
+      const s0 = starts(); s0[i + 1] = s0[i] + len;
+      const blocks = lane.querySelectorAll('.cd-cut'), edges = lane.querySelectorAll('.cd-edge');
+      let t = s0[i];
+      for (let j = i; j < cuts.length; j++) { const L = j === i ? len : cuts[j].seconds; blocks[j].style.left = `${t * keepPps + 1.5}px`; blocks[j].style.width = `${Math.max(4, L * keepPps - 3)}px`; t += L; edges[j].style.left = `${t * keepPps}px`; }
+      tip.style.left = `${(s0[i] + len) * keepPps}px`; tip.textContent = `${r1(len)} s`;
+    };
+    show();
+    edge.onpointermove = (ev) => { len = snap(len0 + (ev.clientX - x0) / keepPps); show(); };
+    edge.onpointerup = edge.onpointercancel = () => { edge.onpointermove = edge.onpointerup = edge.onpointercancel = null; busy--; tip.remove(); edge.classList.remove('cd-on'); if (len !== len0) edit(() => { cuts[i].seconds = len; sel = i; }); else draw(); };
+  }
+  track.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); jump(stage.t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 1 / FPS)); }
+    else if (e.key === 'Home') jump(0); else if (e.key === 'End') jump(total());
+  };
+
+  // ---- the chosen cut
+  const lensNow = (c) => c.lens ?? full(stage, c).lens ?? stage.options.lens;
+  function inspector() {
+    const c = cuts[sel], n = cuts.length;
+    if (framing) {
+      const lens = el('input', { type: 'range', min: 0, max: 100, step: 1, value: toSlider(framing.lens) });
+      lens.setAttribute('aria-label', 'Lens: wide to close'); lens.oninput = () => { framing.lens = fromSlider(+lens.value); stage.freeLens = framing.lens; };
+      insp.replaceChildren(el('span', { className: 'cd-hint', textContent: matchMedia('(pointer:coarse)').matches ? 'Drag to turn. Two fingers to slide and zoom.' : 'Drag to turn. Right-drag to slide. Scroll to move closer.' }),
+        el('label', {}, 'Wide', lens, 'Close'), el('span', { className: 'cd-grow' }),
+        btn('Cancel', null, () => frameEnd(false)), btn('Use this view', null, () => frameEnd(true), 'cd-main'));
+      return;
+    }
+    const shot = el('select'); shot.setAttribute('aria-label', 'Shot');
+    Object.keys(stage.shots).forEach((s) => shot.append(el('option', { value: s, textContent: cap(s) })));
+    shot.value = c.shot; shot.onchange = () => edit(() => { cuts[sel] = { shot: shot.value, seconds: c.seconds, of: c.of }; });
+    const out = el('output', { textContent: `${r1(c.seconds)} s` });
+    const len = el('span', { className: 'cd-len' }, btn('Shorter', null, () => edit(() => { c.seconds = snap(c.seconds - 0.5); })), out, btn('Longer', null, () => edit(() => { c.seconds = snap(c.seconds + 0.5); })));
+    len.firstChild.textContent = '−'; len.lastChild.textContent = '+';
+    const lens = el('input', { type: 'range', min: 0, max: 100, step: 1, value: toSlider(lensNow(c)) });
+    lens.setAttribute('aria-label', 'Lens: wide to close');
+    let before = null;
+    lens.oninput = () => { before ??= JSON.stringify(cuts); c.lens = fromSlider(+lens.value); put(); };
+    lens.onchange = () => { if (before) { past.push(before); future.length = 0; before = null; save(); draw(); shots(); } };
+    const move = el('select'); move.setAttribute('aria-label', 'Camera move');
+    Object.entries(MOVES).forEach(([k, [name]]) => move.append(el('option', { value: k, textContent: name })));
+    move.value = c.move ?? 'script'; move.onchange = () => edit(() => { c.move = move.value === 'script' ? undefined : move.value; });
+    const split = btn('Split', null, () => cut()), del = btn('Delete', null, () => remove(sel));
+    const inside = stage.t - starts()[sel]; split.disabled = inside < 0.5 || c.seconds - inside < 0.5; del.disabled = n < 2;
+    split.title = 'Split this cut at the playhead';
+    insp.replaceChildren(el('span', { className: 'cd-title', textContent: `Cut ${sel + 1} of ${n}` }), shot, len, el('span', { className: 'cd-sep' }),
+      el('label', {}, el('span', { className: 'cd-narrow', textContent: 'Lens' }), el('span', { className: 'cd-wide', textContent: 'Wide' }), lens, el('span', { className: 'cd-wide', textContent: 'Close' })), move,
+      btn('Reframe', null, () => frame(), 'cd-main'), el('span', { className: 'cd-grow' }), btn('Add a cut', null, () => more()), split, del);
+  }
+  // lens slider: 0 is a wide 60 degrees, 100 a long 12, even steps in zoom rather than in degrees
+  const toSlider = (fov) => Math.round(100 * Math.log(60 / Math.max(12, Math.min(60, fov))) / Math.log(5));
+  const fromSlider = (v) => Math.round(60 / Math.pow(5, v / 100) * 10) / 10;
+  function remove(i) { if (cuts.length < 2) return; edit(() => { cuts.splice(i, 1); sel = Math.min(i, cuts.length - 1); }); }
+  function more() { edit(() => { const c = cuts[sel]; cuts.splice(sel + 1, 0, { shot: c.shot, seconds: 3, of: c.of }); sel++; }); jump(starts()[sel]); }
+  function cut() {
+    const c = cuts[sel], inside = snap(stage.t - starts()[sel]);
+    if (inside < 0.5 || c.seconds - inside < 0.5) return;
+    edit(() => { const b = structuredClone(c); c.seconds = inside; b.seconds = snap(b.seconds - inside); cuts.splice(sel + 1, 0, b); sel++; });
+  }
+
+  // ---- reframing: the camera goes free from the cut's own framing; the move then plays from the new one
+  function frame() {
+    const c = cuts[sel], e = full(stage, c), tall = stage.renderer.domElement.width < stage.renderer.domElement.height;
+    const p = tall && e.tall?.pos ? e.tall : e;
+    jump(starts()[sel] + 0.01);
+    framing = { tall, from: { pos: e.pos, tgt: e.tgt }, lens: lensNow(c), t: stage.t };
+    stage.free({ pos: p.pos, tgt: p.tgt ?? e.tgt, lens: framing.lens });
+    stage.controls.enabled = true; track.style.opacity = 0.45; draw();
+  }
+  function frameEnd(keep) {
+    const f = framing, v = stage.view; framing = null;
+    stage.controls.enabled = false; track.style.opacity = '';
+    if (keep) edit(() => {
+      const c = cuts[sel];
+      if (f.tall) c.tall = { pos: v.pos, tgt: v.tgt, back: 1 };
+      else {
+        const e = full(stage, c);
+        if (e.to) c.to = { pos: e.to.pos && add(e.to.pos, v.pos, f.from.pos), tgt: e.to.tgt && add(e.to.tgt, v.tgt, f.from.tgt) };
+        c.pos = v.pos; c.tgt = v.tgt;
+      }
+      if (Math.abs(f.lens - stage.options.lens) > 0.05 || c.lens) c.lens = f.lens;
+    });
+    else { put(f.t); draw(); }
+    filmMode(); stage.goto(f.t);
+  }
+
+  // ---- little pictures of each cut, redrawn only for cuts that changed
+  const key = (i) => JSON.stringify(cuts[i]) + '|' + stage.renderer.domElement.width / stage.renderer.domElement.height;
+  let shooting = 0;
+  function shots() {
+    cancelAnimationFrame(shooting);
+    shooting = requestAnimationFrame(() => {
+      if (gone || framing) return;
+      const t = stage.t, cv = stage.renderer.domElement, h = 112, w = Math.round(h * cv.width / cv.height), s0 = starts();
+      const pad = el('canvas', { width: w, height: h }), g = pad.getContext('2d');
+      let any = false;
+      cuts.forEach((c, i) => {
+        const k = key(i); if (thumbs.get(i)?.key === k) return;
+        stage.seek(s0[i] + Math.min(c.seconds * 0.4, c.seconds - 0.05)); g.drawImage(cv, 0, 0, w, h);
+        thumbs.set(i, { key: k, url: pad.toDataURL('image/jpeg', 0.7) }); any = true;
+      });
+      if (any) { stage.goto(t); if (!busy) draw(); else shots(); }
+    });
+  }
+
+  // ---- keeping the time and the playhead current
+  let raf = 0;
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    if (framing && stage.controls.update()) stage.redraw();                           // the film is paused, so the Director draws the drag
+    const t = stage.t, T = total();
+    playhead.style.left = `${Math.min(t, T) * pps}px`;
+    time.textContent = `${clock(t)} / ${clock(T)}`;
+    track.setAttribute('aria-valuenow', String(r1(t))); track.setAttribute('aria-valuetext', `${clock(t)}, cut ${at(t) + 1}`);
+    const label = stage.playing ? 'Pause' : 'Play';
+    if (playB.title !== label) { playB.title = label; playB.setAttribute('aria-label', label); playB.innerHTML = ICON[stage.playing ? 'pause' : 'play']; }
+    if ((stage.playing || scrubbing) && !busy && !framing && cuts[sel] && at(t) !== sel && !insp.contains(document.activeElement)) { sel = at(t); draw(); }   // playing or scrubbing: the chosen cut is the one under the playhead
+  };
+  tick();
+  const off = onSaved((where) => { status.textContent = { none: 'Changes save as you go', file: 'Saved to director.json', browser: 'Saved in this browser', nowhere: 'Not saved: this browser blocks storage' }[where]; });
+  const keys = (e) => {
+    if (gone || e.target.closest?.('input,select,textarea')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') { e.preventDefault(); framing ? frameEnd(false) : close(); }
+    else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+    else if (e.key === ' ' && !e.target.closest?.('button')) { e.preventDefault(); toggle(); }
+  };
+  addEventListener('keydown', keys);
+  const ro = new ResizeObserver(() => { if (!busy) { draw(); shots(); } }); ro.observe(track);
+
+  function close() {
+    if (gone) return;
+    if (framing) frameEnd(false);
+    gone = true; cancelAnimationFrame(raf); cancelAnimationFrame(shooting); ro.disconnect(); off(); removeEventListener('keydown', keys);
+    stage.controls.enabled = was.controls; stage._director = null;
+    root.classList.add('cd-out'); setTimeout(() => root.remove(), 230);
+    onClose?.();
+  }
+  sel = at(stage.t);                                                                  // open on the cut that is showing
+  draw(); shots();
+  return (stage._director = { el: root, close });
+}
+
+return { MOVES, apply, onSaved, remember, director };
+})();
+const m3 = (() => {
 // clay-final.js: a slow "final" quality for stills and video, like a photograph of a real set through a real lens.
 // Each clay frame is rendered N times and averaged in a float buffer:
 //   - the camera moves over a lens-sized disc while its focal plane stays put: true depth of field, blur in front of and
@@ -2523,6 +3503,7 @@ const m2 = (() => {
 // Use: stage.record({ quality: 'final', samples: 32 }), await stage.still({ samples: 64 }), or useFinal(stage, { samples }).
 const THREE = x0;
 const { FullScreenQuad } = x11;
+const { bounce: tracer } = m2;
 
 const LAMP = 0.04;                                                                // key light radius, as a share of its distance
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
@@ -2532,8 +3513,10 @@ const disc = (u, v) => { const r = Math.sqrt(u), a = v * Math.PI * 2; return [r 
 const quadVS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
 // finalPass(stage, samples): a render function to put in stage.final (draw() calls it instead of the composer).
-function finalPass(stage, samples = 32) {
+function finalPass(stage, samples = 32, { bounce = stage.bounce ?? 1 } = {}) {
   const N = Math.max(1, samples | 0), { renderer, camera } = stage;
+  let traced = null;                                                              // the bounce tracer arrives once its library has loaded: await render.ready
+  const ready = bounce > 0 ? tracer(stage, { strength: bounce }).then((t) => { traced = t; }, (e) => console.warn('clay-final: no bounce light (' + e.message + ')')) : Promise.resolve();
   const target = () => new THREE.WebGLRenderTarget(2, 2, { type: THREE.FloatType, depthBuffer: false });
   let acc = [target(), target()];
   const add = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -2562,6 +3545,10 @@ function finalPass(stage, samples = 32) {
     camera.updateMatrixWorld(); right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
     kd.subVectors(keyPos, key.target.position); const kr = kd.length() * LAMP; kd.normalize();
     ka.set(0, 1, 0).cross(kd).normalize(); kb.crossVectors(kd, ka);
+    traced?.update();                                                                // light bounced off the clay: traced once a frame, shared by every sample
+    // The live view fakes bounce with one even ground colour on everything facing down; the traced bounce replaces it.
+    const { hemi } = stage.rig, ground = hemi?.groundColor.clone();
+    if (traced && hemi) hemi.groundColor.multiplyScalar(0);
     passes.forEach((p, i) => { p.enabled = on[i] && pre.includes(p); });
     composer.renderToScreen = false;
     try {
@@ -2573,6 +3560,7 @@ function finalPass(stage, samples = 32) {
         e[8] -= e[0] * lx * A / d - 2 * jx / W; e[9] -= e[5] * ly * A / d - 2 * jy / H;
         camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         key.position.copy(keyPos).addScaledVector(ka, sx * kr).addScaledVector(kb, sy * kr);
+        renderer.shadowMap.needsUpdate = true;                                       // the lamp moved, so its shadow must too (it is only redrawn on request)
         composer.render();
         const m = add.material.uniforms;
         m.tA.value = acc[0].texture; m.tB.value = composer.readBuffer.texture; m.uK.value = i ? 1 : 0; m.uW.value = 1 / N;
@@ -2581,6 +3569,8 @@ function finalPass(stage, samples = 32) {
     } finally {
       camera.position.copy(pos); camera.updateMatrixWorld(); camera.projectionMatrix.copy(proj); camera.projectionMatrixInverse.copy(proj).invert();
       key.position.copy(keyPos); bu.aperture.value = ap[0]; bu.maxblur.value = ap[1];
+      renderer.shadowMap.needsUpdate = true;
+      traced?.off(); if (ground) hemi.groundColor.copy(ground);
     }
     // The average goes through bloom, tone and grade once, exactly as a live frame does.
     copy.material.uniforms.tA.value = acc[0].texture; renderer.setRenderTarget(composer.readBuffer); copy.render(renderer);
@@ -2589,21 +3579,23 @@ function finalPass(stage, samples = 32) {
     composer.render();
     passes.forEach((p, i) => { p.enabled = on[i]; });
   }
-  render.samples = N;
-  render.dispose = () => { acc.forEach((t) => t.dispose()); add.dispose(); copy.dispose(); add.material.dispose(); copy.material.dispose(); };
+  render.samples = N; render.ready = ready;
+  render.dispose = () => { traced?.dispose(); acc.forEach((t) => t.dispose()); add.dispose(); copy.dispose(); add.material.dispose(); copy.material.dispose(); };
   return render;
 }
 
 // useFinal(stage, { samples }): every frame drawn from now on is final quality (samples 0 switches it off).
-function useFinal(stage, { samples = 32 } = {}) {
+async function useFinal(stage, { samples = 32, bounce } = {}) {
   stage.final?.dispose?.();
-  stage.final = samples > 0 ? finalPass(stage, samples) : null;
+  stage.final = samples > 0 ? finalPass(stage, samples, { bounce }) : null;
+  await stage.final?.ready;
   return stage;
 }
 
 // still(stage, { samples, width, height, t, type, quality }): one final-quality picture as a Blob (PNG by default).
 async function still(stage, { samples = 64, width, height, t = stage.t, type = 'image/png', quality = 0.95 } = {}) {
   const c = stage.renderer.domElement, was = [c.width, c.height], fin = finalPass(stage, samples), keep = stage.final;
+  await fin.ready;
   try {
     if (width && height) stage.size(width, height);
     stage.final = fin; stage.seek(t);
@@ -2619,8 +3611,8 @@ return { finalPass, useFinal, still };
 })();
 
 const { mount } = m0;
-const { panel } = m3;
-const scene = m5.default;const { settings } = m5;
+const { panel } = m6;
+const scene = m8.default;const { settings } = m8;
 const $ = (id) => document.getElementById(id);
 await new Promise((r) => setTimeout(r, 60));                       // let the first words paint
 let stage;

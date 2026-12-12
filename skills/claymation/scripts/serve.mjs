@@ -10,10 +10,23 @@ const TYPES = {
   '.jpg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary',
 };
+// The Director (lib/clay-director.js) saves its edits here: PUT /director.json, JSON only, into the project folder.
+function save(root, req, res) {
+  const where = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '');
+  if (where !== 'director.json') { res.writeHead(405); res.end(); return; }
+  let body = '', big = false;
+  req.on('data', (c) => { body += c; if (body.length > 1e6) { big = true; req.destroy(); } });
+  req.on('end', () => {
+    if (big) return;
+    try { JSON.parse(body); } catch { res.writeHead(400); res.end('not JSON'); return; }
+    fs.writeFile(path.join(root, 'director.json'), body, (e) => { res.writeHead(e ? 500 : 204); res.end(); });
+  });
+}
 export function serve(dir, port = 0) {
   const root = path.resolve(dir);
   return new Promise((ok, no) => {
     const s = http.createServer((req, res) => {
+      if (req.method === 'PUT') { save(root, req, res); return; }
       let f;
       try { f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { res.writeHead(400); res.end(); return; }
       if (f !== root && !f.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) { res.writeHead(403); res.end(); return; }

@@ -18,7 +18,8 @@
 //         check[=N]              the same frames, numbers and page errors only, no pictures
 //         glb[=SEC]              the set as a 3D model (.glb) at that second; --glb '{"instances":"expand"}' passes options
 // --json prints the numbers, saved files and errors as one line of JSON instead.
-// --final [samples] is the slow, photographic quality (real lens blur, soft lamp shadows) for still, shots and clip.
+// --final [samples] is the slow, photographic quality (real lens blur, soft lamp shadows, traced bounce light) for still,
+// shots and clip. --bounce 0 leaves the bounce light out; 1.5 makes it stronger.
 // Sizes:  1080p 720p 4k reel feed square scope, or WxH
 // Exits 1 on a page error, and prints brightness, saturation, piece count and triangles for the opening frame.
 import fs from 'node:fs';
@@ -29,6 +30,7 @@ import { launch, ready, size, project } from './chrome.mjs';
 const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'glb'];
 const FLAGS = new Set(['json', 'silent']);                                                                    // flags that take no value
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
+{ const k = args.indexOf('--bounce'); if (k >= 0) opt.bounce = args.splice(k, 2)[1]; }
 { const k = args.indexOf('--final'); if (k >= 0) opt.final = args.splice(k, /^\d+$/.test(args[k + 1] ?? '') ? 2 : 1)[1] ?? '32'; }
 for (let i = 0; i < args.length; i++) args[i].startsWith('--') ? (opt[args[i].slice(2)] = FLAGS.has(args[i].slice(2)) || args[++i]) : jobs.push(args[i]);
 const dir = jobs.shift();
@@ -56,7 +58,7 @@ try {
   await ready(chrome);
   for (const kv of (opt.set ?? '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); await run(`__clay.set('${k}', ${v !== '0'})`); }
   if (opt.run) await run(opt.run);
-  if (opt.final) await run(`import(new URL('lib/clay-final.js', location.href).href).then((m) => { m.useFinal(__clay, { samples: ${+opt.final} }); })`);
+  if (opt.final) await run(`import(new URL('lib/clay-final.js', location.href).href).then((m) => { return m.useFinal(__clay, { samples: ${+opt.final}${opt.bounce != null ? ', bounce: ' + (+opt.bounce) : ''} }).then(() => 1); })`);
   const nums = await run('__clay.measure()'); Object.assign(report, { buildMs: await run('__clay.buildMs') }, nums);   // kept for --json
   console.log('built in', report.buildMs, 'ms', JSON.stringify(nums));
   const tag = opt.name ? opt.name + '-' : opt.shot ? opt.shot + '-' : '';   // --shot hero writes hero-still-0.jpg, so stills of different shots do not overwrite each other
