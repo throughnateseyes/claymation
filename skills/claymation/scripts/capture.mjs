@@ -16,6 +16,9 @@
 //         storyboard[=N]         ONE labelled JPEG: the film cut by cut, in order, and the cut list as text. N frames per cut (default 1, the middle;
 //                                3 shows the start, middle and end, so the action reads)
 //         check[=N]              the same frames, numbers and page errors only, no pictures
+//                                sheet, check and storyboard also print the cast (everyone with a face, by kind) and notes: heads cut
+//                                by the frame edge, frames washed out or mostly near-white
+//         compare=PHOTO@SHOT,... ONE JPEG: each reference photo beside the shot that should match it, plus both tones
 //         glb[=SEC]              the set as a 3D model (.glb) at that second; --glb '{"instances":"expand"}' passes options
 // --json prints the numbers, saved files and errors as one line of JSON instead.
 // --final [samples] is the slow, photographic quality (real lens blur, soft lamp shadows, traced bounce light) for still,
@@ -27,7 +30,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { launch, ready, size, project } from './chrome.mjs';
 
-const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'glb'];
+const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb'];
 const FLAGS = new Set(['json', 'silent']);                                                                    // flags that take no value
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
 { const k = args.indexOf('--bounce'); if (k >= 0) opt.bounce = args.splice(k, 2)[1]; }
@@ -43,6 +46,60 @@ try { [W, H] = size(opt.size); project(dir, opt.page || 'index.html'); } catch (
 const outFile = /\.(mp4|gif|jpe?g)$/i.test(opt.out ?? '') ? path.resolve(opt.out) : null;                        // --out film.mp4 names the file; anything else is a folder
 const out = outFile ? path.dirname(outFile) : path.resolve(opt.out ?? path.join(dir, 'frames'));
 if (!jobs.every((j) => j.startsWith('check'))) fs.mkdirSync(out, { recursive: true });                      // check writes nothing
+
+/* Notes: what a stranger would notice that the numbers miss. Set up once in the page; sheet, check and storyboard ask after every frame.
+   cast: everyone with a face, by kind, so a brief's "people and their dogs" can be counted. frame(): heads cut by the frame edge, washed-out frames. */
+const NOTES = `(() => {
+  const T = __clay.THREE, chars = [], b = new T.Box3(), v = new T.Vector3(), cast = {}, cv = document.createElement('canvas');
+  cv.width = 160; cv.height = 90; const g = cv.getContext('2d', { willReadFrequently: true });
+  const find = (o) => { if (o.userData.table) return; if (o.face && o.head) chars.push(o); o.children.forEach(find); };
+  __clay.scene.children.forEach(find);
+  const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+  const kind = (o) => o.userData.kind || (o.arms ? 'person' : 'animal');
+  chars.forEach((o) => { cast[kind(o)] = (cast[kind(o)] || 0) + 1; });
+  window.__notes = { frame(shot, m) {
+    const out = [], cam = __clay.camera; __clay.scene.updateMatrixWorld(true); cam.updateMatrixWorld();
+    for (const o of chars) {
+      if (!shown(o) || o.pose === 'walk') continue;                                          // walkers enter and leave frames: that is fine
+      b.setFromObject(o.head); if (b.isEmpty()) continue;
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9, behind = false;
+      for (let i = 0; i < 8; i++) {
+        v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(cam);
+        if (v.z > 1 || v.z < -1) behind = true;
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      const c = b.getCenter(new T.Vector3()), hy = (b.max.y - b.min.y) / 2, ta = c.clone().setY(c.y + hy).project(cam), tb = c.clone().setY(c.y - hy).project(cam);
+      const tall = Math.abs(ta.y - tb.y) / 2;                                                // the head's height on screen, as a share of the frame's (the box's corners overstate it)
+      if (behind || tall < 0.06) continue;                                                   // behind the lens, or too small to matter
+      const ix = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), iy = Math.max(0, Math.min(1, y1) - Math.max(-1, y0)), seen = ix * iy / ((x1 - x0) * (y1 - y0));
+      // heads running off the bottom (over the shoulder) or the sides of a crowd are fine; a head sliced by the top, or a big face sliced at the side, is not
+      if (seen > 0.04 && seen < 0.85 && (y1 > 1 || (tall > 0.2 && (x0 < -1 || x1 > 1)))) {
+        const e = [y1 > 1 && 'top', y0 < -1 && 'bottom', x0 < -1 && 'left', x1 > 1 && 'right'].filter(Boolean).join(' and ');
+        b.getCenter(v);
+        out.push((o.name || kind(o)) + ' at ' + v.x.toFixed(1) + ', ' + v.z.toFixed(1) + ': head cut by the ' + e + ' edge, ' + Math.round(seen * 100) + '% in frame');
+      }
+    }
+    if (!/^(bts|desk)/.test(shot)) {                                                        // the desk shots are greyer on purpose
+      // how much of the SET (not the sky or the room) is near-white: render once with the backdrop hidden and a magenta clear
+      const R = __clay.renderer, S = __clay.scene, hid = [], bg = S.background, cc = R.getClearColor(new T.Color()), ca = R.getClearAlpha();
+      S.traverse((o) => { if ((o.userData.backdrop || o.userData.table) && o.visible) { o.visible = false; hid.push(o); } });
+      S.background = null; R.setClearColor(0xff00ff, 1); R.render(S, cam);
+      g.drawImage(R.domElement, 0, 0, 160, 90);
+      hid.forEach((o) => { o.visible = true; }); S.background = bg; R.setClearColor(cc, ca);
+      const d = g.getImageData(0, 0, 160, 90).data; let pale = 0, set = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] > 235 && d[i + 1] < 20 && d[i + 2] > 235) continue;                        // the clear colour: sky or room
+        set++; const mx = Math.max(d[i], d[i + 1], d[i + 2]) / 255, mn = Math.min(d[i], d[i + 1], d[i + 2]) / 255; if (mx > 0.72 && mx - mn < 0.2 * mx) pale++;
+      }
+      if (set > 2000 && pale / set > 0.4) out.push('near-white is ' + Math.round(pale / set * 100) + '% of the set in frame: fine for snow, otherwise pale walls are reading as white. Give repeated buildings real colour (law 5)');
+      if (m.saturation < 0.22) out.push('washed out: saturation ' + m.saturation + ' (day scenes sit 0.25 to 0.45)');
+      if (m.hueFamilies < 3) out.push('only ' + m.hueFamilies + ' hue families: the frame is nearly one colour');
+      if (m.blownPct > 2) out.push(m.blownPct + '% blown to white');
+    }
+    return out;
+  } };
+  return cast;
+})()`;
 
 let bad = 0, chrome = null;
 const { server, port } = await serve(dir);
@@ -71,7 +128,7 @@ try {
   /* sheet and check: every named shot at 2 s, then N moments of the film, in one grid about 1600 px on the long side */
   const sheet = async (draw, moments, board, per = 1) => {
     const names = await run('Object.keys(__clay.shots)'), film = await run('__clay.hasFilm'), dur = await run('__clay.duration');
-    const cam = film ? 'film' : opt.shot ?? names[0], F = names.map((n) => ({ label: n, cam: n, t: 2 }));
+    const cam = film ? 'film' : opt.shot ?? names[0], F = names.map((n) => ({ label: n, cam: n, t: 2, shot: n }));
     const cuts = board && film ? await run('__clay.cuts') : null, sec = (x) => Math.round(x * 10) / 10;
     if (cuts) {
       F.length = 0;
@@ -79,7 +136,7 @@ try {
         const span = `${sec(c.from)}-${sec(c.from + c.seconds)}s`;
         for (let k = 0; k < per; k++) {
           const t = sec(c.from + c.seconds * (per === 1 ? 0.5 : 0.12 + 0.76 * k / (per - 1)));
-          F.push({ label: k ? `${t}s` : `${i + 1}  ${c.shot}  ${span}`, cam: 'film', t });
+          F.push({ label: k ? `${t}s` : `${i + 1}  ${c.shot}  ${span}`, cam: 'film', t, shot: c.shot });
         }
         console.log('cut', i + 1, c.shot, span);
       });
@@ -94,23 +151,35 @@ try {
       if (cw > L.cw) L = { cols, rows, gap, cw, ch: Math.round(cw * H / W) };
     }
     Object.assign(L, { w: L.cols * (L.cw + L.gap) + L.gap, h: L.rows * (L.ch + L.gap) + L.gap, draw });
+    const cast = await run(NOTES);
+    const plural = (k, n) => n === 1 ? k : k === 'person' ? 'people' : k + 's';
+    console.log('cast', Object.entries(cast).map(([k, n]) => `${n} ${plural(k, n)}`).join(', ') || 'nobody with a face', '  (everyone with a face. Stand-in figures and your own crowds are not counted: check every noun in the brief is here, more than once)');
+    report.cast = cast;
     const r = await run(`(() => {
-      const F = ${JSON.stringify(F)}, L = ${JSON.stringify(L)}, cv = document.createElement('canvas'), g = cv.getContext('2d'), nums = [];
+      const F = ${JSON.stringify(F)}, L = ${JSON.stringify(L)}, cv = document.createElement('canvas'), g = cv.getContext('2d'), nums = [], notes = [];
       cv.width = L.w; cv.height = L.h; g.fillStyle = '#2a2230'; g.fillRect(0, 0, L.w, L.h); g.imageSmoothingQuality = 'high';
       const fs = Math.max(16, Math.round(L.cw / 24)); g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textBaseline = 'middle';
       F.forEach((f, i) => {
         __clay.seek(f.t); __clay.use(f.cam); __clay.seek(f.t);
-        if (!L.draw) { const m = __clay.measure(); nums.push({ frame: f.label, brightness: m.brightness, saturation: m.saturation, blownPct: m.blownPct, hueFamilies: m.hueFamilies }); return; }
+        const m = __clay.measure(), shot = f.shot || (__clay.hasFilm && __clay.cuts.find((c) => f.t >= c.from && f.t < c.from + c.seconds)?.shot) || '';
+        const note = () => { const n = __notes.frame(shot, m); if (n.length) notes.push({ frame: f.label, notes: n }); };
+        if (!L.draw) { note(); nums.push({ frame: f.label, brightness: m.brightness, saturation: m.saturation, blownPct: m.blownPct, hueFamilies: m.hueFamilies }); return; }
         const x = L.gap + (i % L.cols) * (L.cw + L.gap), y = L.gap + Math.floor(i / L.cols) * (L.ch + L.gap), tw = g.measureText(f.label).width;
         g.drawImage(__clay.renderer.domElement, x, y, L.cw, L.ch);
         g.fillStyle = 'rgba(30,20,40,.78)'; g.fillRect(x + 6, y + 6, tw + fs, fs * 1.6); g.fillStyle = '#fff0dc'; g.fillText(f.label, x + 6 + fs / 2, y + 6 + fs * 0.8);
+        note();
       });
-      if (!L.draw) return { nums };
+      if (!L.draw) return { nums, notes };
       let q = 0.82, d = cv.toDataURL('image/jpeg', q);
       while (d.length * 0.75 > 340000 && q > 0.45) d = cv.toDataURL('image/jpeg', q -= 0.08);   // stay under about 350 KB
-      return { d, q };
+      return { d, q, notes };
     })()`);
     await run(home);
+    report.notes = r.notes;
+    const same = new Map();                                                                  // the same note on several frames prints once, with every frame it is on
+    for (const x of r.notes) for (const n of x.notes) { const k = n.replace(/\d+%/g, '').replace(/saturation [\d.]+/, 'saturation'); if (!same.has(k)) same.set(k, { n, frames: [] }); same.get(k).frames.push(x.frame.replace(/\s+/g, ' ')); }
+    for (const { n, frames } of same.values()) console.log('note', frames.length > 3 ? frames.slice(0, 3).join(', ') + ` and ${frames.length - 3} more` : frames.join(', '), '·', n);
+    if (!r.notes.length) console.log('note', 'nothing to flag: no heads cut by the frame, no washed-out frames');
     if (!draw) { report.check = r.nums; r.nums.forEach((m) => console.log('check', JSON.stringify(m))); return; }
     const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
@@ -195,6 +264,48 @@ try {
     if (lines.length > shownLines.length) console.log('motion', `${lines.length - shownLines.length} more not listed: off screen, only settling, or past the first 14`);
     if (!lines.length) console.log('motion', 'nothing on the set moved in these frames');
   };
+  /* compare: each reference photo beside the shot that should match it, one row each, in one JPEG. The photo is shown whole (letterboxed). */
+  const compare = async (spec) => {
+    if (!spec) throw new Error('compare=photo.jpg@shot[,photo2.jpg@shot2]: each reference photo, and the shot that should match it');
+    const names = await run('Object.keys(__clay.shots)'), mime = { jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp' };
+    const pairs = spec.split(',').map((p) => {
+      const k = p.lastIndexOf('@'), file = path.resolve(k > 0 ? p.slice(0, k) : p), shot = k > 0 ? p.slice(k + 1) : names[0], ext = path.extname(file).slice(1).toLowerCase();
+      if (!fs.existsSync(file)) throw new Error(`compare: no file ${file}`);
+      if (!mime[ext]) throw new Error(`compare: ${path.basename(file)} is not a JPEG, PNG or WebP`);
+      if (!names.includes(shot)) throw new Error(`compare: no shot "${shot}". Shots: ${names.join(', ')}`);
+      return { name: path.basename(file), shot, src: `data:image/${mime[ext]};base64,` + fs.readFileSync(file).toString('base64') };
+    });
+    const cw = 790, ch = Math.round(cw * H / W), gap = 6, L = { w: cw * 2 + gap * 3, h: pairs.length * (ch + gap) + gap, cw, ch, gap };
+    const r = await run(`(async () => {
+      const P = ${JSON.stringify(pairs)}, L = ${JSON.stringify(L)}, cv = document.createElement('canvas'), g = cv.getContext('2d'), nums = [];
+      cv.width = L.w; cv.height = L.h; g.fillStyle = '#2a2230'; g.fillRect(0, 0, L.w, L.h); g.imageSmoothingQuality = 'high';
+      const fs = 18; g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textBaseline = 'middle';
+      const label = (s, x, y) => { const tw = g.measureText(s).width; g.fillStyle = 'rgba(30,20,40,.78)'; g.fillRect(x + 6, y + 6, tw + fs, fs * 1.6); g.fillStyle = '#fff0dc'; g.fillText(s, x + 6 + fs / 2, y + 6 + fs * 0.8); };
+      const tone = (img, w, h) => {                                          // brightness and saturation, the same way measure() counts them
+        const c = document.createElement('canvas'); c.width = 160; c.height = 90; const q = c.getContext('2d'); q.drawImage(img, 0, 0, 160, 90);
+        const d = q.getImageData(0, 0, 160, 90).data; let L = 0, s = 0;
+        for (let i = 0; i < d.length; i += 4) { const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); L += r * 0.299 + gg * 0.587 + b * 0.114; s += mx ? (mx - mn) / mx : 0; }
+        return { brightness: Math.round(L / 144) / 100, saturation: Math.round(s / 144) / 100 };
+      };
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], y = L.gap + i * (L.ch + L.gap), img = new Image(); img.src = p.src; await img.decode();
+        const k = Math.min(L.cw / img.width, L.ch / img.height), w = img.width * k, h = img.height * k;
+        g.fillStyle = '#15111a'; g.fillRect(L.gap, y, L.cw, L.ch); g.drawImage(img, L.gap + (L.cw - w) / 2, y + (L.ch - h) / 2, w, h); label('photo  ' + p.name, L.gap, y);
+        __clay.seek(2); __clay.use(p.shot); __clay.seek(2);
+        g.drawImage(__clay.renderer.domElement, L.gap * 2 + L.cw, y, L.cw, L.ch); label('shot  ' + p.shot, L.gap * 2 + L.cw, y);
+        nums.push({ photo: p.name, shot: p.shot, photoTone: tone(img), shotTone: tone(__clay.renderer.domElement) });
+      }
+      let q = 0.82, d = cv.toDataURL('image/jpeg', q);
+      while (d.length * 0.75 > 340000 && q > 0.45) d = cv.toDataURL('image/jpeg', q -= 0.08);
+      return { d, nums };
+    })()`);
+    await run(home);
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}compare-${opt.size}.jpg`);
+    fs.writeFileSync(f, Buffer.from(r.d.split(',')[1], 'base64')); console.log('saved', f);
+    report.compare = r.nums;
+    for (const n of r.nums) console.log('compare', `${n.photo} vs ${n.shot}: brightness ${n.photoTone.brightness} vs ${n.shotTone.brightness}, saturation ${n.photoTone.saturation} vs ${n.shotTone.saturation}`);
+    console.log('compare', 'now name the three biggest differences in each row (camera height and angle, what fills the frame, the colours) and fix the worst');
+  };
   const glb = async (t) => {
     const n = await run(`(async () => { const { exportGLB } = await import(new URL('lib/clay-export.js', location.href).href);
       const b = await exportGLB(__clay, { t: ${t}, ...${opt.glb ?? '{}'} }); window.__glb = new Uint8Array(await b.arrayBuffer()); window.__glbStats = b.stats; return __glb.length; })()`);
@@ -230,6 +341,7 @@ try {
     } else if (kind === 'sheet' || kind === 'check') await sheet(kind === 'sheet', Number(v ?? 4));
     else if (kind === 'storyboard') await sheet(true, 4, true, Math.max(1, Math.min(5, Number(v ?? 1) | 0)));
     else if (kind === 'motion') { const [sec = 1, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number); await motion(sec, from); }
+    else if (kind === 'compare') await compare(v);
     else if (kind === 'glb') await glb(Number(v ?? 0));
   }
   report.errors = [...new Set(errors)].map((e) => String(e).slice(0, 900));

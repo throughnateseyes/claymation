@@ -22,6 +22,9 @@ The photos are the brief. The aim: someone who knows the place says its name.
 
 ## One shot per photo
 
+Keep the photos in the project, in `refs/`. If they only arrived in the chat and you cannot save them, ask the user
+to drop them there: `compare` (below) needs them on disk.
+
 Give each key photo a shot that copies it: the same side, the same height, the same things in the same places in
 the frame. Start from `frame(stage, hero, { from, height, fill })` and adjust. This is the one case where placing
 `stage.shot` by hand is right. Make the closest match the first cut: it is the thumbnail.
@@ -30,9 +33,19 @@ the frame. Start from `frame(stage, hero, { from, height, fill })` and adjust. T
   shell on the desk behind the set. The default room would put a wall there.
 - **A distant view** (the hero small on the horizon) does not fit on a table. Get the arrangement right (what is left
   and right of what, what is in front) and say the distance is compressed.
+- **Ground that falls away** (a hillside park, steps, a cliff, a beach): the camera stands on it, above the heads, and
+  looks down along it, so the near ground fills the bottom of the frame and drops toward the view. A level camera
+  flattens a hill into a lawn. Build the slope steep enough to read: a hill in a photo is 15 to 25 degrees, and the
+  set's foreground needs people or props on it, not a clear corridor left for another shot.
 - A shot with a move looks different at every second. The sheet shows second 2; `still=2 --shot name` matches it.
 
 ## Compare
 
-Before delivering, put the sheet beside the photos, each shot against its photo. Name the three biggest differences
-and fix the worst. In the final report list what matches, what you simplified and what you invented.
+Before delivering, put each photo beside its shot:
+
+```
+node <this skill>/scripts/capture.mjs my-scene compare=refs/park.jpg@postcard,refs/dog.jpg@fetch
+```
+
+One picture, a row per photo, with both tones printed. Name the three biggest differences in each row (camera height
+and angle, what fills the frame, the colours) and fix the worst. In the final report list what matches, what you simplified and what you invented.

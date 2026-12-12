@@ -68,7 +68,9 @@ pick first. Skip any the brief already answers; if it answers all three, go stra
 
 - **The star:** who or what the eye follows, and the one thing that happens to it.
 - **The mood:** time of day and weather.
-- **Where it goes:** a Reel, a wide film, a page to explore or a game, and how long.
+- **Where it goes:** a Reel, a wide film, a page to explore or a game, and how long. A brief almost never says, so
+  ask this one even when it answers the other two. With no answer, make the wide film and a Reel: "post it" means a
+  phone.
 
 When the subject is the user's own place, product, person or pet, add one line to that message asking for photos.
 If photos arrive, go back to step 1. If there are none, invent it and say it will not look like theirs.
@@ -84,6 +86,7 @@ MOOD      dawn | morning | noon | golden | dusk | night | fog
 SCALE     toy (default) | true
 SHOTS     one wide, then 2 to 4 close, each with a subject and a focus point (a Reel opens on the hero instead)
 LIFE      3 or more loops, and who has a face
+CAST      every living thing the brief names, with a count: "people 40+, dogs 10+". The check prints the real count
 STORY     for a film, one line per cut, 3 to 6 cuts: shot, what we see, seconds, sound
 FORMAT    1080p | reel | square | feed | 4k | interactive
 ```
@@ -150,6 +153,10 @@ and films.
   and plays it back, so it still films exactly. See Physics in `references/motion-and-film.md`.
 - **Nothing flush.** Two surfaces at the same depth flicker. Sink a part a third of a thumb into its neighbour or
   stand it clearly proud: a scarf is a fat roll round the neck, never a band the size of the body.
+- **Close means real.** Anyone in the near half of a shot is a `person()` or animal prop, with arms and a face, doing
+  something. Armless stand-ins (`figure`, your own seated lumps) only where they are smaller than a thumb on screen.
+- **Buildings in crowds get real colours.** Four or more: sand, slate, terracotta, ochre, steel, not pastels, which read
+  as white in warm light. Vary their widths as well as heights, and colour each roof from its own wall.
 - **Sound (optional).** `stage.sound.ambience('rain')`, `stage.sound.music('sleepy')`, `stage.sound.cue(11.9, 'drip')`.
   It loops with the film and goes into the MP4. Names are in `references/sound.md`.
 
@@ -164,7 +171,13 @@ node <this skill>/scripts/capture.mjs my-scene check --json           # after ea
 node <this skill>/scripts/capture.mjs my-scene sheet                  # to judge: ONE labelled image of every shot + 4 film moments
 node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it will be filmed tall
 node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
+node <this skill>/scripts/capture.mjs my-scene compare=refs/a.jpg@wide     # with photos: each photo beside its shot (references/photos.md)
 ```
+
+`check`, `sheet` and `storyboard` also print two kinds of line. `cast` counts everyone with a face by kind (`14 dogs,
+49 people`): hold it against CAST and every creature the brief names. `note` lines name what a stranger would spot:
+a head cut by the top of the frame (fix it unless it is soft, far behind the subject), a big face sliced at the side, a set that is mostly near-white, a
+washed-out frame. Each is a lead to look at, not a verdict: a crowd running off the side of a wide is fine.
 
 Look at the sheet, not at a pile of stills, next to the closest picture in `references/gallery.md`. Ask, in this order:
 
@@ -173,7 +186,9 @@ Look at the sheet, not at a pile of stills, next to the closest picture in `refe
 - Is anything floating, sunk, clipped by the frame, poking through something else, or hiding the hero?
 - Is one area bare, or the same prop repeated in a visible grid?
 - Would the first frame make someone stop? It is the thumbnail.
-- With photos: does each photo's shot match its photo? Name the three biggest differences and fix the worst.
+- With photos: does each photo's shot match its photo? Run `compare`, name the three biggest differences, fix the worst.
+- Does the place read from its ground? A hill must fall away in the first shot; a street must run into the distance.
+- Is every living thing the brief names there, more than once, near enough to see? Hold the `cast` line against it.
 - For each piece of action, on its `motion` sheet: can you name the pose in every frame? Does the lead hold still
   between moves, and does each move take 2 to 5 frames? The job also prints one line per moving thing, such as
   `kid A  ..256751...  holds and moves` (`.` still, `-` settling, `1-9` how far it moved). A lead that reads

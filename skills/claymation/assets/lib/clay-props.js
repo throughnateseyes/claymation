@@ -408,7 +408,7 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     body.add(u);
   }
   const mv = mover(root, path, every, phase), ph = seed * 0.37 + phase;
-  root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
+  root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
   // Acting. Call these after tick(t); each is pure in t, so the film can be seeked.
   root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(0, -0.06, 0.06); return obj; };                       // put something in a hand
   root.handAt = (i = 1) => { root.updateWorldMatrix(true, true); return hands[i].getWorldPosition(new THREE.Vector3()).toArray(); };   // where that hand is now: a toss starts here
@@ -472,7 +472,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   const tail = new THREE.Group(); tail.position.set(...c.tailAt); tail.add(M(c.tail, O)); inner.add(tail);
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
   tail.rotation.order = 'YXZ';
-  root.pose = pose; root.face = f; root.head = head; root.tail = tail;
+  root.userData.kind = c.kind; root.pose = pose; root.face = f; root.head = head; root.tail = tail;
   root.tick = (t) => {
     f.tick(t);
     const p = root.pose, b = wave(t, p === 'sleep' ? 3.6 : 2.2, 0.02, ph);
@@ -501,7 +501,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
 export function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32), pose = 'sit', size = 1, seed = 2, sleepy = false, path, every = 10, phase = 0 } = {}) {
   const pink = tone(P.roof, 0.35), stripe = (z) => { const k = Math.sqrt(1 - (z / 0.31) ** 2); return { roll: [[-1.2, -0.6, 0, 0.6, 1.2].map((a) => [Math.sin(a) * 0.195 * k, 0.29 + Math.cos(a) * 0.165 * k, z]), 0.026], color: stripes }; };
   return beast({
-    hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, tailAt: [0, 0.3, -0.29], tailUp: -0.3,
+    kind: 'cat', hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, tailAt: [0, 0.3, -0.29], tailUp: -0.3,
     body: [{ ball: [0.19, 0.16, 0.31], at: [0, 0.29, 0], color: fur }, { ball: [0.13, 0.11, 0.09], at: [0, 0.27, 0.21], color: belly }, { ball: [0.14, 0.07, 0.22], at: [0, 0.17, 0.02], color: belly }, ...(stripes ? [-0.12, 0, 0.12].map(stripe) : [])],
     headL: [{ ball: [0.17, 0.15, 0.15], color: fur }, ...sides((s) => [{ cone: [0.075, 0.14], at: [s * 0.1, 0.08, -0.01], rot: [0, 0, -s * 0.35], color: fur }, { cone: [0.045, 0.1], at: [s * 0.1, 0.09, 0.02], rot: [0, 0, -s * 0.35], color: pink },
       { ball: [0.055, 0.045, 0.045], at: [s * 0.04, -0.055, 0.12], color: belly }]), { ball: [0.03, 0.022, 0.02], at: [0, -0.012, 0.152], color: pink }, ...(stripes ? [{ roll: [[[0, 0.1, 0.11], [0, 0.15, 0]], 0.022], color: stripes }] : [])],
@@ -513,7 +513,7 @@ export function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32
 // dog: pose stand | sit | walk | wag | sleep. About 0.8 long. patch: colour of a patch on its back.
 export function dog({ fur = tone(P.wood, 0.3), ears = tone(P.wood, -0.15), patch = tone(P.wood, -0.1), belly = P.cream, pose = 'stand', size = 1, seed = 3, path, every = 10, phase = 0 } = {}) {
   return beast({
-    hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
+    kind: 'dog', hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
     body: [{ ball: [0.2, 0.18, 0.33], at: [0, 0.34, 0], color: fur }, { ball: [0.13, 0.11, 0.1], at: [0, 0.32, 0.23], color: belly }, ...(patch ? [{ ball: [0.13, 0.1, 0.15], at: [0.08, 0.43, -0.06], rot: [0, 0, -0.4], color: patch }] : [])],
     headL: [{ ball: [0.17, 0.16, 0.16], color: fur }, { ball: [0.1, 0.08, 0.11], at: [0, -0.05, 0.13], color: belly }, { ball: [0.045, 0.035, 0.03], at: [0, -0.005, 0.235], color: P.ink },
       ...sides((s) => [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }]), { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: tone(P.roof, 0.35) }],
@@ -707,6 +707,6 @@ export function snowman({ size = 1, scarf = P.accent, hat = P.ink, band = P.acce
   const hatM = hat ? M([{ drum: [0.24, 0.24, 0.035], color: hat }, { drum: [0.15, 0.17, 0.26], at: [0, 0.02, 0], color: hat }, { drum: [0.18, 0.186, 0.07], at: [0, 0.045, 0], color: band }], { wobble: 0.008, grain: 5, boil: 0.3 }) : null;
   if (hatM) { hatM.position.y = 0.16; hatM.rotation.z = -0.12; head.add(hatM); }
   Object.assign(head, { carrot, eyes, hat: hatM });
-  root.head = head; root.face = f; root.scarf = scarfM; root.tick = (t) => { f.tick(t); head.rotation.z = wave(t, 3.4, 0.05, seed); };
+  root.userData.kind = 'snowman'; root.head = head; root.face = f; root.scarf = scarfM; root.tick = (t) => { f.tick(t); head.rotation.z = wave(t, 3.4, 0.05, seed); };
   root.scale.setScalar(size); return root;
 }
