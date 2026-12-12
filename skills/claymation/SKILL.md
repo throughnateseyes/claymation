@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.6.1"
+  version: "0.7.0"
 ---
 
 # Claymation

@@ -626,12 +626,42 @@ export function lanterns({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.35, n 
   return g;
 }
 // rain: n drops falling over x × z from `top` to the ground (low may be a function (x, z) for roofs). avoid(x, z) keeps a spot dry.
-export function rain({ x = [-5, 5], z = [-5, 5], n = 200, top = 6, low = 0, every = 1.3, color = tone(P.sky, 0.2), size = 1, near = 2.5, avoid, seed = 1 } = {}) {
-  const r = rng(seed), items = [], R = 0.06 * size, H = 0.19 * size, bead = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI; return [R * Math.sin(a) * Math.cos(a / 2), -Math.cos(a) * H]; });
+// streak stretches each drop (1 a round bead, 3 a long streak: what reads as rain on film). splash: a little crown where it lands.
+export function rain({ x = [-5, 5], z = [-5, 5], n = 200, top = 6, low = 0, every = 1.3, color = tone(P.sky, 0.2), size = 1, streak = 3, splash = true, near = 2.5, avoid, seed = 1 } = {}) {
+  const r = rng(seed), items = [], R = (streak > 1 ? 0.04 : 0.06) * size, H = 0.19 * size * streak, bead = Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI;
+    return [R * (streak > 1 ? Math.sin(a) ** 0.5 * (1 - 0.4 * a / Math.PI) : Math.sin(a) * Math.cos(a / 2)), -Math.cos(a) * H]; });   // a streak is a soft rod, fatter at the bottom
   for (let k = 0; items.length < n && k < n * 20; k++) { const px = lerp(x[0], x[1], r()), pz = lerp(z[0], z[1], r()); if (avoid?.(px, pz)) continue; items.push({ at: [px, 0, pz], low: typeof low === 'function' ? low(px, pz) : low, ph: r(), k: 0.85 + r() * 0.3, scale: 0.8 + r() * 0.5 }); }
-  const g = scatter([{ turn: bead, color, detail: 0.45 }], items, { wobble: 0.004, boil: 0, mat: { rough: 0.25, coat: 0.8 } });
-  g.late = (t, stage) => { const c = stage.camera.position; g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, px = it.at[0] - u * 0.3, py = lerp(top, it.low, u);   // late: after the camera is set, so no drop sits on the lens
-    return { at: [px, py, it.at[2]], rot: [0, 0, -0.05], scale: Math.hypot(px - c.x, py - c.y, it.at[2] - c.z) < near ? 1e-4 : it.scale }; }); };
+  const g = new THREE.Group(), drops = scatter([{ turn: bead, color, detail: 0.45 }], items, { wobble: 0.004, boil: 0, mat: { rough: 0.25, coat: 0.8 } });
+  g.add(drops); drops.traverse((o) => { o.castShadow = false; });                 // streak shadows read as scratches on the set
+  const crown = splash && scatter([{ ring: [0.09, 0.022], rot: [Math.PI / 2, 0, 0], color, detail: 0.5 },
+    ...Array.from({ length: 5 }, (_, i) => ({ ball: [0.026, 0.04, 0.026], at: [Math.cos(i * 1.26) * 0.1, 0.05, Math.sin(i * 1.26) * 0.1], color, detail: 0.4 }))], items, { wobble: 0.004, boil: 0, mat: { rough: 0.25, coat: 0.8 } });
+  if (crown) { g.add(crown); crown.traverse((o) => { o.castShadow = false; }); }
+  g.late = (t, stage) => {                                                          // late: after the camera is set, so no drop sits on the lens
+    const c = stage.camera.position, far = (px, py, pz) => Math.hypot(px - c.x, py - c.y, pz - c.z) >= near;
+    drops.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, px = it.at[0] - u * 0.3, py = lerp(top, it.low, u) + H;
+      return { at: [px, py, it.at[2]], rot: [0, 0, -0.05], scale: far(px, py, it.at[2]) ? it.scale : 1e-4 }; });
+    if (crown) crown.place((it) => { const s = (t / (every * it.k) + it.ph) % 1 * every * it.k, px = it.at[0] - 0.3, v = s < 0.3 ? s / 0.3 : 1;   // the 0.3 s after it lands
+      return { at: [px, it.low + 0.01, it.at[2]], scale: s < 0.3 && far(px, it.low, it.at[2]) ? [it.scale * (0.6 + v * 0.7), it.scale * (1 - v * 0.8), it.scale * (0.6 + v * 0.7)] : 1e-4 }; });
+  };
+  return g;
+}
+// ripples: rings spreading over a puddle or pond while it rains (one draw). Place at the water's surface; w × d is the area.
+export function ripples({ w = 1, d = 0.6, n = 6, every = 1.1, color = tone(P.sky, 0.35), size = 1, seed = 1 } = {}) {
+  const r = rng(seed), items = Array.from({ length: n }, () => ({ at: [(r() - 0.5) * w * 0.8, 0, (r() - 0.5) * d * 0.8], ph: r(), k: 0.8 + r() * 0.4 }));
+  const g = scatter([{ ring: [0.12 * size, 0.014 * size], rot: [Math.PI / 2, 0, 0], color, detail: 0.6 }], items, { wobble: 0.003, boil: 0, mat: { rough: 0.15, coat: 1 } });
+  g.traverse((o) => { o.castShadow = false; });
+  g.tick = (t) => g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, s = 0.3 + u * 1.7;
+    return { at: [it.at[0], 0.005, it.at[2]], scale: [s, Math.max(1e-3, 1 - u), s] }; });
+  return g;
+}
+// drips: beads of water running down a pane in stops and starts (one draw). The pane is w wide and h tall in x × y,
+// facing +z, with its bottom centre at the origin: put it on the glass and turn it with the window.
+export function drips({ w = 1, h = 1, n = 6, every = 4, color = '#f4f8ff', size = 1, seed = 1 } = {}) {
+  const r = rng(seed), items = Array.from({ length: n }, () => ({ x: (r() - 0.5) * w * 0.85, ph: r(), k: 0.7 + r() * 0.6, s: (0.7 + r() * 0.6) * size }));
+  const g = scatter([{ turn: Array.from({ length: 11 }, (_, i) => { const a = i / 10 * Math.PI; return [0.042 * Math.sin(a) * Math.cos(a / 2) ** 1.5, -Math.cos(a) * 0.08]; }), scale: [1, 1, 0.45], color, detail: 0.5 }], items.map((it) => ({ ...it, at: [it.x, h, 0.02] })), { wobble: 0.003, boil: 0, mat: { rough: 0.1, coat: 1 } });
+  g.traverse((o) => { o.castShadow = false; });
+  g.tick = (t) => g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, steps = 5, i = Math.floor(u * steps), f = u * steps - i, y = (i + smooth(0.65, 1, f)) / steps;   // hold, then slip
+    return { at: [it.x + Math.sin(i * 2.1 + it.ph * 9) * 0.03, h * (0.95 - y * 0.85), 0.02], scale: u > 0.97 ? 1e-4 : it.s }; });
   return g;
 }
 // steam: little cotton puffs rising from `at` and shrinking away (cups, bowls, chimneys, kettles).

@@ -104,6 +104,14 @@ For rain or an overcast day, start from `fog` and lower the light:
 export const settings = { mood: { from: 'fog', top: '#7f8fae', bot: '#c9cfdc', haze: '#d6dae4', keyI: 1.2, hemi: 0.6, fillI: 0.7, night: 0.35 } };   // rainy afternoon: lamps glow a little
 ```
 
+**Making rain read.** One cue is not enough; use at least three:
+- Streaks, not dots: `rain` falls as streaks by default. A light sky behind pale rain hides it, so give the rain a colour
+  clearly darker and bluer than the sky (`#8fb4e0` on a pale grey sky), or lighter than a dark one. Fall it in front of
+  something with contrast: foliage, a dark wall, the night.
+- Where it lands: splashes (on by default), `ripples` on every puddle, and puddles sitting above the floor, not in it.
+- On glass: `drips` on windows and panes. Indoors, this and the light are most of the rain.
+- Light and sound: the rainy mood below, lamps on, `stage.sound.ambience('rain')`, and a `drip` cue on a beat.
+
 Colours: `top bot haze` (the sky), `sky ground` (bounce light), `key fill rim lift`. `addMood('reef', { top: '#0d4f6e' }, 'night')`
 from `claykit.js` names one, so `stage.mood('reef')` can fade to it.
 

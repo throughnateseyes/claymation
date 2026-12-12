@@ -59,7 +59,7 @@ In a `crowd` they cost about 60%.
 | `chair` / `table` | chair (seat 0.32) / table (top 0.55) with chairs round it | `kind` round, square; `chairs`, `cloth`, `cushion` | 2 / 9 k |
 | `door` / `window` | flat pieces to press onto a wall: `move(window(), [x, y, wallZ], turn)` | `w`, `h`, `shutters`, `bars`, `glow`, `arch` | 0.5 k |
 | `bridge` | stone arch bridge along x; `.deck(x)` is its path height | `span`, `width`, `h` | 11 k |
-| `puddle` | wet oval with lamp-colour glints | `w`, `d`, `glints` (a list of colours) | 1 k |
+| `puddle` | wet oval with lamp-colour glints. Sit it on top of the floor (paving is often 0.05 to 0.1 thick, and hides a puddle at 0) | `w`, `d`, `glints` (a list of colours) | 1 k |
 | `bowl` / `cup` / `bread` / `fruit` | food: bowl 0.44 across, mug 0.25 tall | bowl `fill` noodles, rice, soup; cup `kind` mug, tea; bread `kind` loaf, bun, baguette; fruit `kind` apple, orange, pear, banana, grapes | 0.5 to 3 k |
 | `figure` | far-away person for crowds, 1 tall | `top`, `skin`, `hair`, `umbrella` colour | 3 to 7 k |
 | `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, cap, curly, none; `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted (`knit: false` for clay) | 12 k (16 to 18) |
@@ -71,7 +71,9 @@ In a `crowd` they cost about 60%.
 | `van` | living: van 2.1 long or bus 3.2 | `kind` van, bus; `color`, `stripe` | 8 to 9 k (7) |
 | `bike` | living: fat-tyred bike, leans when parked | `color`, `basket` | 7 k (3) |
 | `boat` | living: boat that rocks; root at the waterline | `kind` row, sail; `color`, `sail` | 4 k (1) |
-| `rain` | living: falling drops (one draw). No drop comes within `near` of the lens | `x`, `z` (ranges), `n`, `top`, `low` (the height drops stop at: a number or `(x, z) =>`), `avoid` (`(x, z) =>` true where none should fall), `color`, `size` (1; 0.6 for fine rain), `near` (2.5) | 0.3 k each |
+| `rain` | living: falling drops (one draw). No drop comes within `near` of the lens | `x`, `z` (ranges), `n`, `top`, `low` (the height drops stop at: a number or `(x, z) =>`), `avoid` (`(x, z) =>` true where none should fall), `color`, `streak` (3, a falling streak; 1 a round bead), `splash` (true: a crown where each lands), `size` (1; 0.6 for fine rain), `near` (2.5) | 0.3 k each |
+| `ripples` | living: rings spreading on a puddle or pond. Put it just above the water | `w`, `d` (the area), `n` (6), `every` (1.1 s), `color`, `size` | 0.2 k each |
+| `drips` | living: water beads running down a window in stops and starts. Origin at the pane's bottom centre, facing +z | `w`, `h` (the pane), `n` (6), `every` (4 s), `color`, `size` | 0.2 k each |
 | `snow` | living: slow flakes that drift (one draw), cotton. None within `near` of the lens | `x`, `z`, `n` (260), `top`, `low`, `fall` (seconds to land, 11), `drift`, `size`, `near` (3), `avoid` | 0.1 k each |
 | `snowman` | living: three balls, coal, stick arms, carrot, scarf, top hat; 1.6 tall. `.head` lifts off and carries `.carrot`, `.eyes`, `.hat`; `.scarf` | `scarf`, `hat`, `band`, `size` | 9 k (12) |
 | `drift` | a low heap of snow, sand or flour | `w`, `d`, `h`, `color` | 0.8 k |

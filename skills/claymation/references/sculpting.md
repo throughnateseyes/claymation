@@ -139,7 +139,7 @@ shell, a scarf) so it is someone, not something. Check it moves in poses with `c
 | Glass (greenhouse, shop window) | a frame of fat rolls with most panes left open, and two or three short white rolls across a pane as highlights: that reads as glass. A solid pane (a thin box, `mat: { rough: 0.1, coat: 1 }`, pale sky tint) hides what is behind it, so use it only where nothing needs to show through |
 | Old (person or animal) | a few short rolls pressed in as wrinkles, a lighter tone on the head, moss or patches on a shell, a slower nod |
 | Sleepy eyes | a half-ball lid in the body colour over each eye, plus a dark roll along its lower edge. Flat, not bulging |
-| Rain | a `scatter` of `turn` teardrops; each falls with `y = top - ((t * speed + phase) % 1) * top`. Keep it off the hero's face: drops there read as tears |
+| Rain | use the `rain`, `ripples` and `drips` props (`props.md`). Keep it off the hero's face: drops there read as tears |
 | Puddle | a very flat ball, wet material, with flat ovals of nearby lamp colours pressed into it |
 | Ripple | a flat `ring` that grows from 0.2 to 1, then starts again |
 | Steam | three small cotton balls rising, shrinking to nothing at the top. Small: big ones look like boulders |

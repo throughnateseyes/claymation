@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.0 (2026-12-12)
+
+**Rain that reads**
+- `rain` falls as streaks by default (`streak: 1` brings back round beads), with a little crown splash where each drop
+  lands (`splash: false` to turn it off). Streaks cast no shadows.
+- New `ripples`: rings spreading on a puddle or pond.
+- New `drips`: water beads running down a window in stops and starts.
+- `references/look.md` has "Making rain read": streaks with contrast against the sky, splashes, ripples, drips on
+  glass, light and sound. `props.md` warns that paving hides a puddle placed at 0.
+
 ## 0.6.1 (2026-12-12)
 
 From two tests where a fresh Sonnet agent built a scene the gallery does not cover (a tortoise in a greenhouse):
