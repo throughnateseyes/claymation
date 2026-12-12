@@ -98,6 +98,12 @@ changes to a built-in one (colours are hexes):
 export const settings = { mood: { from: 'dusk', top: '#27337c', bot: '#e79ab0', haze: '#f0b0bd', night: 0.85, keyI: 1.7 } };   // blue hour
 ```
 
+For rain or an overcast day, start from `fog` and lower the light:
+
+```js
+export const settings = { mood: { from: 'fog', top: '#7f8fae', bot: '#c9cfdc', haze: '#d6dae4', keyI: 1.2, hemi: 0.6, fillI: 0.7, night: 0.35 } };   // rainy afternoon: lamps glow a little
+```
+
 Colours: `top bot haze` (the sky), `sky ground` (bounce light), `key fill rim lift`. `addMood('reef', { top: '#0d4f6e' }, 'night')`
 from `claykit.js` names one, so `stage.mood('reef')` can fade to it.
 

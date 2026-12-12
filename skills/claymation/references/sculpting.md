@@ -78,6 +78,47 @@ same `height` function so nothing floats.
 Design your own characters from lumps for anything that matters: one clear silhouette, a big head or no neck, bead
 eyes, stub limbs, one odd feature (a hat, a leaf, a tooth).
 
+## A character of your own
+
+For a hero no prop covers. A `THREE.Group` holds one `model` for everything that never moves, and a child Group for
+each part that does, placed where that part bends (the neck, the shoulder). Move the pivots, never the model. This one
+is tested; change the lumps, keep the shape of the code.
+
+```js
+import { THREE, model, face } from './lib/claykit.js';
+import { beats } from './lib/clay-acting.js';
+
+function tortoise({ shell = '#5f8f3a', skin = '#c9b77a' } = {}) {
+  const root = new THREE.Group();
+  root.add(model([                                                       // the parts that never move: one model
+    { dome: [0.62, 0.55], at: [0, 0.14, 0], scale: [1, 1, 1.25], color: shell },
+    ...[[0, 0.66, 0.05], [-0.26, 0.56, 0.32], [0.26, 0.56, 0.32]].map((at) => ({ ball: [0.2, 0.07, 0.2], at, color: '#7aa84a' })),
+    { ball: [0.66, 0.12, 0.82], at: [0, 0.16, 0], color: '#8c6b3e' },
+    ...[[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, z]) => ({ drum: [0.12, 0.14, 0.2], at: [x * 0.42, 0, z * 0.48], color: skin })),
+  ]));
+  const neck = new THREE.Group(); neck.position.set(0, 0.24, 0.7); root.add(neck);   // the pivot: where the neck leaves the shell
+  neck.add(model([{ roll: [[[0, 0, -0.1], [0, 0.06, 0.18], [0, 0.1, 0.3]], 0.11], color: skin },
+    { ball: [0.2, 0.17, 0.24], at: [0, 0.12, 0.4], color: skin }]));
+  const f = face({ size: 0.36, gap: 0.4, sleepy: true }); f.position.set(0, 0.2, 0.5); neck.add(f);
+  root.neck = neck; root.face = f;                                       // handles for acting
+  root.name = 'tortoise';                                                // so the motion check names it
+  return root;
+}
+
+const pose = beats([[0, { reach: 0, chew: 0 }], [1.5, { reach: 1, chew: 0 }], [2.4, { reach: 1, chew: 1 }],
+  [2.9, { reach: 1, chew: 0 }], [3.4, { reach: 1, chew: 1 }], [4.5, { reach: 0, chew: 0 }]]);
+const tt = stage.add(tortoise(), (t, me) => {                            // in scene(): runs once per clay frame
+  me.face.tick(t);
+  const p = pose(t % 6);
+  me.neck.position.z = 0.7 + p.reach * 0.18;                             // the head comes out of the shell
+  me.neck.rotation.x = 0.15 + p.reach * 0.25 - p.chew * 0.12;           // dips to the food, nods as it chews
+  me.face.act(p.chew > 0.5 ? { open: 0.2, mouth: 'o' } : { open: 0.35 });
+});
+```
+
+The face looks along +z, so put it on the front of the head. Give a character one odd feature (a wrinkle, a leaf on the
+shell, a scarf) so it is someone, not something. Check it moves in poses with `capture.mjs motion`.
+
 ## Recipes
 
 | Thing | Lumps |
@@ -95,6 +136,8 @@ eyes, stub limbs, one odd feature (a hat, a leaf, a tooth).
 | Person far away | drum body, ball head. Nothing else |
 | Flower | roll stem, flat ball centre, five small balls around it |
 | Four-legged animal | one egg body, one ball head two thirds its size and overlapping it, four short drums, a roll tail. Lying down: skip the back legs, let the front ones hang off something |
+| Glass (greenhouse, shop window) | a frame of fat rolls with most panes left open, and two or three short white rolls across a pane as highlights: that reads as glass. A solid pane (a thin box, `mat: { rough: 0.1, coat: 1 }`, pale sky tint) hides what is behind it, so use it only where nothing needs to show through |
+| Old (person or animal) | a few short rolls pressed in as wrinkles, a lighter tone on the head, moss or patches on a shell, a slower nod |
 | Sleepy eyes | a half-ball lid in the body colour over each eye, plus a dark roll along its lower edge. Flat, not bulging |
 | Rain | a `scatter` of `turn` teardrops; each falls with `y = top - ((t * speed + phase) % 1) * top`. Keep it off the hero's face: drops there read as tears |
 | Puddle | a very flat ball, wet material, with flat ovals of nearby lamp colours pressed into it |

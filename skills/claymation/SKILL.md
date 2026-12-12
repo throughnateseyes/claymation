@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.6.0"
+  version: "0.6.1"
 ---
 
 # Claymation
@@ -18,7 +18,7 @@ One style, any subject: a tabletop clay set, photographed one frame at a time. T
 the world. This skill decides how it is made, lit, moved and filmed.
 
 `<this skill>` below means the folder this file is in. You write one file, `scene.js`. The kit in `lib/` handles the clay, props, light, lens, cameras, clock, sound and video.
-Do not read `lib/`: the references list everything in it. The brief
+Do not read the kit's source (`assets/lib/`, copied into each project as `lib/`): the references list everything in it. The brief
 always wins over the defaults here.
 
 ## The laws: what makes it read as clay
@@ -82,14 +82,15 @@ HERO      the one thing the eye lands on
 PALETTE   6 to 9 hexes: ground, lead family, accent (hero only), sky mood
 MOOD      dawn | morning | noon | golden | dusk | night | fog
 SCALE     toy (default) | true
-SHOTS     one wide, then 2 to 4 close, each with a subject and a focus point
+SHOTS     one wide, then 2 to 4 close, each with a subject and a focus point (a Reel opens on the hero instead)
 LIFE      3 or more loops, and who has a face
 STORY     for a film, one line per cut, 3 to 6 cuts: shot, what we see, seconds, sound
 FORMAT    1080p | reel | square | feed | 4k | interactive
 ```
 
 Then show the plan in plain words, no hexes or code: a short list of what you picked (subject, star, colours,
-mood, format) and, for a film, the STORY lines as a table. Build when they agree.
+mood, format) and, for a film, the STORY lines as a table. Build when they agree. Hands-off: skip the plan and build;
+list your picks in the final report instead.
 
 ### 3. Start a project
 

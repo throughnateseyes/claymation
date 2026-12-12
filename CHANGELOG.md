@@ -1,5 +1,21 @@
 # Changes
 
+## 0.6.1 (2026-12-12)
+
+From two tests where a fresh Sonnet agent built a scene the gallery does not cover (a tortoise in a greenhouse):
+
+- **Errors say where.** A syntax error in `scene.js` now prints the file, line and column.
+- **A character of your own.** `references/sculpting.md` has a tested recipe for a hero no prop covers: a Group, one
+  model for the still parts, pivots for the moving ones, a face, and pose-to-pose acting. Recipes for glass and for
+  making a character look old.
+- **What is not in the kit.** `references/props.md` says plainly that names outside the table do not exist, lists the
+  living animals, and points to the recipe.
+- **Cameras.** `frame()`'s `from` is measured round the world, not the subject; the docs say so and show how to add
+  the subject's own turn. `aim`'s axes and signs are spelled out.
+- **Rain mood.** `references/look.md` has a rainy-afternoon mood to copy.
+- **Reels.** A tall film opens on the hero: a whole tabletop set in a tall frame is mostly desk.
+- `stage.tick()` is documented, and the hands-off path no longer waits for a plan to be approved.
+
 ## 0.6.0 (2026-12-11)
 
 **A quality bar for the agent**

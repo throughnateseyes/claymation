@@ -96,7 +96,11 @@ export async function launch({ gpu = true, software = false, width, height } = {
   sock.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
-    else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === 'Runtime.exceptionThrown') {
+      const d = m.params.exceptionDetails, text = d.exception?.description ?? d.text;
+      const file = d.url ? new URL(d.url).pathname.replace(/^\//, '') : '';              // a syntax error has no stack: say where it is
+      errors.push(file && !text.includes(d.url) ? `${text}\n    at ${file} line ${d.lineNumber + 1}, column ${d.columnNumber + 1}` : text);
+    }
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
     else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && /\.m?js(\?|$)/.test(m.params.entry.url ?? '')) {
       errors.push(`${m.params.entry.text} ${m.params.entry.url}`);   // a script that failed to load: a missing scene.js or lib file

@@ -78,6 +78,11 @@ In a `crowd` they cost about 60%.
 | `gift` | wrapped box with ribbon and bow, 0.4 across | `color`, `ribbon`, `size` | 1 k |
 | `steam` | living: cotton puffs rising and fading | `at`, `size`, `n`, `every`, `rise` | 2 k |
 
+**Not in the table?** Then it is not in the kit: importing a name that is not here stops the page loading. The
+living animals are `cat`, `dog`, `bird` and `fish`; people are `person`, `figure` and `buddy`. Anything else (a
+tortoise, a rabbit, an octopus, a robot, a glass wall) you sculpt from lumps: see "A character of your own" and the
+Recipes in `references/sculpting.md`.
+
 ## Snow
 
 `snow: true` (or a colour) on `tree`, `house`, `shop` and `lamp` adds a cap of snow. Ground: your own ground in an

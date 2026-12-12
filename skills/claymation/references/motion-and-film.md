@@ -2,7 +2,7 @@
 
 ## Movement is a function of time
 
-`stage.add(object, (t) => ...)` runs once per clay frame. Work out every position from `t` alone. Never add to the last
+`stage.add(object, (t, object) => ...)` runs once per clay frame; `stage.tick((t) => ...)` does the same without an object. Work out every position from `t` alone. Never add to the last
 value, and never call `Math.random()` there. The film renders frames out of order and more than once.
 
 | Helper | Use |
@@ -94,6 +94,8 @@ stage.shot('hero', { ...lowHero(stage, cat), move: orbit(12), seconds: 5 });
 | Call | Gives |
 |---|---|
 | `frame(stage, s, { fill, from, height, turn, aim, lens, focus })` | fill 0.6 of the frame. from: front, front-left, left, back-left, back (and -right) or degrees. height: ground, low, eye, chest, high, bird, top or degrees. Steps round things in the way |
+| `aim: [right, up]` in `frame` or its `tall` | moves the subject on screen, in half-frames: `[0, -0.3]` sits it lower, so less desk shows below it; `[0.3, 0]` moves it right |
+| `frame(stage, s, { from, turn: THREE.MathUtils.radToDeg(s.rotation.y) })` | `from` is measured round the world (0 = from +z), not round the subject: a subject you turned shows its side. Add its own turn to see its front |
 | `establishing(stage, set?)` / `tiltShift(stage, set?)` | the whole set from high and in front / from 46 degrees, shallow focus, toy-town |
 | `threeQuarter` / `eyeLevel` / `lowHero` / `topDown` / `macro` `(stage, s, opts?)` | medium from front-left / puppet's eye height / from the floor looking up / map (needs open sky) / fills the frame, longer lens |
 | `overShoulder(stage, who, target, { side })` | past who's shoulder (soft) to target (sharp) |
@@ -142,6 +144,10 @@ In code: `stage.record({ quality: 'final', samples: 32 })`, `await stage.still({
 | `scope` | 2048x858 | cinematic |
 
 On a vertical video keep the subject out of the top 12% and bottom 20%, where the app's buttons and captions sit.
+
+A whole tabletop set in a tall frame is mostly desk and wall, and a low camera only adds more desk. For a Reel, open on
+the hero (a close or medium shot), since the first frame is the thumbnail, and keep `bts` as the one shot that shows
+the desk. A set that is taller than it is wide (a tower, a tree, a stack of shelves) is the exception.
 
 ## Filming
 
