@@ -114,6 +114,12 @@ wide, phone or square frame, change the time of day. At the end you also get it 
 
 ![storyboard](gallery/storyboard-action.jpg)
 
+Characters act pose to pose, the way a clay animator works: hold, wind up, snap to the next pose, overshoot, settle.
+The agent cannot watch a video, so it checks movement on a motion sheet: every frame of a second side by side, plus a
+line for each moving thing showing which frames it held and how far it moved.
+
+![motion sheet](gallery/motion-sheet.jpg)
+
 ## From photos
 
 Hand over photos of a real place and the agent rebuilds it by hand in clay: it reads the layout, the colours and the
@@ -152,6 +158,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-final.js` | Slow, photographic export: real lens blur and soft lamp shadows |
 | `assets/lib/clay-export.js` | Saves the scene as a .glb 3D model |
 | `assets/lib/clay-panel.js` | The on-page controls, including "Take it apart" |
+| `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |
 | `assets/examples/` | San Francisco (toy scale and true scale) and a rainy night market with a sleepy cat |
 | `scripts/` | `new` starts a project, `capture` photographs, films and exports, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |

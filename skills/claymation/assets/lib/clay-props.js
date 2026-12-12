@@ -420,6 +420,22 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   root.duck = (k) => { body.position.y -= 0.38 * k; body.rotation.x += 0.35 * k; arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.3, k); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 0.5, k); }); };   // k 0 to 1: down behind something, hands over head
   root.lift = (k, i) => { arms.forEach((a, j) => { if (i != null && i !== j) return; a.rotation.x = lerp(a.rotation.x, -2.5, k); a.rotation.z = lerp(a.rotation.z, (j ? 1 : -1) * 0.5, k); }); };   // k 0 to 1: arms forward (0.45) to overhead (1), to carry or place something. Splayed, so raised arms clear the head and hat
   root.flinch = (k) => { body.rotation.x -= 0.4 * k; body.scale.set(1 + k * 0.09, 1 - k * 0.16, 1 + k * 0.09); };          // k 0 to 1: knocked back and squashed by a hit
+  // strike(pose): put the body in a pose, after tick(t). Every channel is optional, and beats() in clay-acting.js gives you the pose for any second.
+  //   duck, flinch: 0 to 1.  lift: 0 to 1 for both arms (forward at 0.45, overhead at 1), or [arm 0, arm 1].  swing: [arm 0, arm 1] forward, in radians.
+  //   lean (forward), sway (sideways), twist: the body, in radians.  up: off the ground.  squash: 0.2 is a fifth shorter and wider, negative stretches.
+  //   look, nod, tilt: the head, in radians.  eyes: 0 shut to 1 wide.  mouth: 'smile' | 'sad' | 'flat' | 'o'.
+  root.strike = (p = {}) => {
+    if (p.duck) root.duck(p.duck);
+    if (Array.isArray(p.lift)) p.lift.forEach((k, i) => k && root.lift(k, i)); else if (p.lift) root.lift(p.lift);
+    if (p.swing) p.swing.forEach((k, i) => { arms[i].rotation.x -= k; });
+    if (p.flinch) root.flinch(p.flinch);
+    body.rotation.x += p.lean ?? 0; body.rotation.z += p.sway ?? 0; body.rotation.y += p.twist ?? 0; body.position.y += p.up ?? 0;
+    if (p.squash) { body.scale.x *= 1 + p.squash * 0.55; body.scale.y *= 1 - p.squash; body.scale.z *= 1 + p.squash * 0.55; }
+    if (p.look != null) head.rotation.y = p.look;
+    head.rotation.x += p.nod ?? 0; head.rotation.z += p.tilt ?? 0;
+    if (p.eyes != null || p.mouth) f.act({ open: p.eyes, mouth: p.mouth });
+    return root;
+  };
   root.tick = (t) => {
     f.tick(t);
     const p = root.pose, b = wave(t, 3.2, 0.012, ph);

@@ -139,6 +139,9 @@ and films.
   A film that opens or ends on `bts` is what makes people believe it was made by hand. See `references/tabletop.md`.
 - **People who do things.** `person({ hat: 'bobble', scarf })` (knitted), then `throwAt`, `duck`, `lift`, `hold` and
   `toss()`: see Acting in `references/props.md`. Snow, a snowman and gifts are props too.
+- **Pose to pose.** Anyone who acts holds a pose, then gets to the next in a few frames. Write the poses as a list
+  with `beats()` from `lib/clay-acting.js` and apply them with `person.strike()`; never ease a character from one
+  value to another with `smooth()` or `wave()`, which looks computer-made. See Acting in `references/props.md`.
 - **Physics.** Things that fall, bounce, roll or splat: `physics()` in `lib/clay-physics.js` works the motion out once
   and plays it back, so it still films exactly. See Physics in `references/motion-and-film.md`.
 - **Nothing flush.** Two surfaces at the same depth flicker. Sink a part a third of a thumb into its neighbour or
@@ -156,6 +159,7 @@ and films.
 node <this skill>/scripts/capture.mjs my-scene check --json           # after each edit: numbers and page errors, no pictures
 node <this skill>/scripts/capture.mjs my-scene sheet                  # to judge: ONE labelled image of every shot + 4 film moments
 node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it will be filmed tall
+node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
 ```
 
 Look at the sheet, not at a pile of stills. Ask, in this order:
@@ -166,6 +170,10 @@ Look at the sheet, not at a pile of stills. Ask, in this order:
 - Is one area bare, or the same prop repeated in a visible grid?
 - Would the first frame make someone stop? It is the thumbnail.
 - With photos: does each photo's shot match its photo? Name the three biggest differences and fix the worst.
+- For each piece of action, on its `motion` sheet: can you name the pose in every frame? Does the lead hold still
+  between moves, and does each move take 2 to 5 frames? The job also prints one line per moving thing, such as
+  `kid A  ..256751...  holds and moves` (`.` still, `-` settling, `1-9` how far it moved). A lead that reads
+  `never still` or `long glide` needs holds. Name what you want to follow first: `kid.name = 'kid A'`.
 
 The script also prints numbers. Day scenes usually sit at brightness 0.5 to 0.72, saturation 0.25 to 0.45, 4 or more
 hue families, under 2% blown, under 3 million triangles. Night scenes sit at brightness 0.25 to 0.42. With the desk in frame, saturation

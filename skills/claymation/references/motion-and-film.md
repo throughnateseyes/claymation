@@ -18,12 +18,41 @@ value, and never call `Math.random()` there. The film renders frames out of orde
 
 ## Making it feel like stop-motion
 
-- **Pose, hold, snap.** Hold 6 to 10 frames, move in 2 or 3, overshoot, settle.
+- **Pose, hold, snap.** Hold 6 to 10 frames, move in 2 to 4, overshoot, settle. `beats()` in `lib/clay-acting.js` does
+  this from a list of poses: see Acting in `references/props.md`. `smooth()` and `wave()` are for things that really
+  glide or sway (a boat, a lantern, a camera), not for anyone who acts.
 - **Anticipate.** Crouch before jumping, lean back before running.
 - **Squash and stretch** on every landing.
 - **Stagger.** Give every copy a different `phase`.
 - **Replacement, not morphing.** Swap between two or three sculpts for mouths and flames (`visible = Math.floor(t * 6) % 2 === 0`).
 - **Let the set show.** A star on a string or a cotton-wool cloud is charming. Do not hide that it is handmade.
+
+## Judging movement
+
+A still cannot show whether movement is good, and you cannot watch the video. The `motion` job is how you look:
+
+```
+node capture.mjs my-scene motion=1,5.7 --shot fight     # every clay frame of 1 second starting at 5.7 s, in one picture (up to 3 s)
+```
+
+It also prints one line per moving thing, one mark per frame: `.` still, `-` settling (a hat bobble, breathing),
+`1-9` how far it moved that frame, where 9 is a quarter of its own size or more. Movement is measured on the models,
+so a moving camera does not hide it. Scattered crowds (falling snow, crumbs) are left out.
+
+```
+kid B       79922--.-39  holds and moves, one big step at frame 3
+kid A       ..256751...  holds and moves
+snowball A  99999999999  never still
+```
+
+- **A lead who acts** should read `holds and moves`: runs of digits 2 to 5 frames long with still frames between.
+  `never still` or `long glide` means it drifts like computer animation: give it beats and holds.
+- **Things that travel** (a thrown ball, a car, a walker) are rightly `never still`.
+- **One big step** is a quarter of its size or more in one frame: right for a throw or a hit, wrong if nothing caused it.
+- In the picture, you should be able to name the pose in every frame, and two neighbours should never look the same
+  unless the character is holding.
+
+Give what you want to follow a name while building (`kid.name = 'kid A'`); the rest are listed by where they stand.
 
 ## Physics: fall, bounce, roll, splat
 
@@ -123,6 +152,7 @@ node capture.mjs my-scene cuts --size reel --final 32 # one MP4 per cut of the f
 node capture.mjs my-scene clip=5,10 --out snowman.mp4 # 5 seconds starting at second 10, to a named file
 node capture.mjs my-scene cuts --size reel --silent     # no sound track: for clips that get their own music in an edit
 node capture.mjs my-scene gif=5,10 --size 1120x630 --width 560 --final 16   # a looping GIF: 5 seconds from second 10
+node capture.mjs my-scene motion=1.5,10 --shot snowman  # to judge movement: every frame of 1.5 seconds, plus what moved (see Judging movement)
 node capture.mjs my-scene still=0,2.5 moods           # stills
 ```
 

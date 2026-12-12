@@ -19,6 +19,7 @@ FORMAT    reel and 1080p
 import { tabletop } from './lib/clay-table.js';
 import { THREE, model, scatter, wave, smooth, bump, popIn, squash, rng, lerp, toss } from './lib/claykit.js';
 import { physics, lob, burst } from './lib/clay-physics.js';
+import { beats, wobble } from './lib/clay-acting.js';
 import { usePalette, put, tone, tree as treeProp, house, shop, lamp, lanterns, bench, stall, figure, person, crowd, steam, snow, snowman } from './lib/clay-props.js';
 import { frame, establishing, orbit, pushIn, dolly, overShoulder } from './lib/clay-cameras.js';
 
@@ -103,12 +104,12 @@ export default function scene(stage) {
 
   // ---- clip 2: the snowball fight (loops every 5 s)
   const A = [3.3, 1.5], B = [5.5, 3.5], dx = B[0] - A[0], dz = B[1] - A[1], dl = Math.hypot(dx, dz), ux = dx / dl, uz = dz / dl, yawAB = Math.atan2(dx, dz);
-  const kA = kid(A, yawAB, RED, '#23875d', 'bob', 2), kB = kid(B, yawAB + Math.PI, '#4a7fd8', GOLD, 'none', 5);
+  const kA = kid(A, yawAB, RED, '#23875d', 'bob', 2), kB = kid(B, yawAB + Math.PI, '#4a7fd8', GOLD, 'none', 5); kA.name = 'kid A'; kB.name = 'kid B';
   const fort = (c, s) => model([[-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1]].map(([i, row]) => { const o = i * 0.27 + row * 0.02, bend = -0.07 * i * i; return { ball: [0.26 - row * 0.03, 0.22 - row * 0.03, 0.24 - row * 0.03], at: [c[0] + s * ux * (0.62 + bend) - uz * o, 0.14 + row * 0.27, c[1] + s * uz * (0.62 + bend) + ux * o], color: (i + row) % 2 ? SNOW : '#f4f7ff' }; }), { wobble: 0.03, boil: 0, mat: COTTON, seed: 4 + s });
   stage.add(fort(A, 1)); stage.add(fort(B, -1));
   stage.add(scatter([{ ball: 0.09, color: '#f4f7ff', detail: 0.5 }], [[-0.35, 0.1], [-0.45, -0.08], [-0.3, -0.2], [-0.4, 0.02]].flatMap(([f, s], i) => [{ at: [A[0] + ux * f - uz * (0.5 + s), 0.08 + (i === 3 ? 0.13 : 0), A[1] + uz * f + ux * (0.5 + s)] }, { at: [B[0] - ux * f + uz * (0.5 + s), 0.08 + (i === 3 ? 0.13 : 0), B[1] - uz * f - ux * (0.5 + s)] }]), { boil: 0, wobble: 0.01, mat: COTTON }));
   const b1 = stage.add(sb()), b2 = stage.add(sb()), cap = model([{ ball: [0.2, 0.1, 0.19], at: [0, 0.22, 0.03], color: '#f4f7ff' }, { ball: [0.09, 0.07, 0.08], at: [0.15, 0.13, 0.12], color: '#f4f7ff' }, { ball: [0.08, 0.1, 0.07], at: [-0.13, 0.1, 0.15], color: '#f4f7ff' }], { wobble: 0.01, grain: 5, boil: 0.5, mat: COTTON });
-  kA.head.add(cap);
+  kA.head.add(cap); b1.name = 'snowball A'; b2.name = 'snowball B';
   const bitsN = 9, bits = stage.add(scatter([{ ball: 0.05, color: '#f4f7ff', detail: 0.5 }], Array.from({ length: bitsN * 2 }, () => ({ at: [0, 0.05, 0], scale: 1e-4 })), { boil: 0, wobble: 0.006, mat: COTTON }));
   const hA = [A[0], 1.2, A[1]], hB = [B[0], 1.2, B[1]], miss = [B[0] + ux * 1.3, 0.1, B[1] + uz * 1.3], hitA = [A[0], 1.28, A[1]];
   // Real physics, worked out once while the set builds: A's snowball misses, lands behind B, bounces and rolls to a stop.
@@ -117,15 +118,21 @@ export default function scene(stage) {
   const landed = flight.hits[0] ?? { t: 1.6, at: miss };
   const crumbs = physics([...burst(bitsN, landed.at, { from: landed.t, speed: 0.9, up: 1.9, push: [ux * 1.3, 0, uz * 1.3], seed: 3 }),
     ...burst(bitsN, [A[0], 1.34, A[1]], { from: 3.2, speed: 1.1, up: 1.4, push: [-ux * 1.2, 0, -uz * 1.2], seed: 8 })], { seconds: 5 });
+  // Pose to pose: each kid holds, then snaps to the next pose in a few frames. A hit has no wind-up (back: 0); a cheer starts with a dip.
+  const actA = beats([[0, { flinch: 0, mouth: 'smile' }],
+    [3.29, { flinch: 1, mouth: 'o' }, { move: 0.09, back: 0, over: 0.3, settle: 0.3 }], [3.95, { flinch: 0, mouth: 'smile' }, { move: 0.4, back: 0 }]]);
+  const actB = beats([[0, { duck: 0, squash: 0, mouth: 'smile' }],
+    [1.0, { duck: 1, mouth: 'o' }, { move: 0.25, back: 0.2 }], [1.78, { duck: 0, mouth: 'smile' }, { move: 0.3 }],
+    [3.32, { squash: 0.2 }, { move: 0.17, back: 0, over: 0 }], [3.45, { squash: 0 }, { move: 0.13, back: 0, over: 0.5 }]]);
   stage.tick((t) => {
     const u = t % 5;
-    kB.pose = u > 3.35 && u < 4.7 ? 'cheer' : 'stand';
+    kB.pose = u > 3.4 && u < 4.7 ? 'cheer' : 'stand';
     kA.tick(t); kB.tick(t);
     kA.throwAt(u, 0.7);                                             // A throws; it sails over B, who ducks
-    kB.duck(bump(0.85, 1.05, 1.55, 1.8, u)); kB.throwAt(u, 2.5);    // B throws back and hits A on the hat at 3.2
-    kA.flinch(bump(3.2, 3.28, 3.5, 3.9, u));
-    kA.head.rotation.z = u > 3.6 && u < 4.5 ? Math.sin((u - 3.6) * 14) * 0.25 * (1 - smooth(3.6, 4.5, u)) : 0;
-    if (u > 3.2 && u < 3.9) kA.face.act({ open: 1, mouth: 'o' }); else if (u > 0.9 && u < 1.6) kB.face.act({ open: 1, mouth: 'o' }); else { kA.face.act(); kB.face.act(); }
+    kB.strike(actB(u)); kB.throwAt(u, 2.5);                         // B throws back and hits A on the hat at 3.2
+    kA.strike(actA(u));
+    kA.head.rotation.z = wobble(u, 3.5, 0.3, 1.0, 2.5);            // shakes the snow off
+    kA.hat.rotation.x = wobble(u, 3.2, 0.1, 0.8, 2); kB.hat.rotation.x = wobble(u, 1.0, 0.08, 0.6, 2) + wobble(u, 1.78, 0.08, 0.7, 2);   // loose parts keep going after the body stops. Small, or the band slides over the eyes
     popIn(cap, u, 3.2, 0.25); if (u > 4.75) cap.scale.setScalar(Math.max(0.001, 1 - smooth(4.75, 4.95, u)));
     flight.play(u); toss(b2, hB, hitA, u, 2.5, 0.7, 0.45);
     bits.place((it, i) => crumbs.at(i, u));
@@ -139,6 +146,18 @@ export default function scene(stage) {
   const pC = [0.98, 0.02], pD = [-0.98, 0.02], AIM = [0, 0.8];              // beside the snowman, turned three-quarters to the lens: what they carry is in front of its stick arms and clear of its body
   const kC = kid(rel(...pC), face(pC, AIM), '#23875d', RED, 'none', 7), kD = kid(rel(...pD), face(pD, AIM), GOLD, '#4a7fd8', 'bob', 9);
   const pE = [-6.7, 0.6], kE = kid(pE, 1.2, '#c9744f', '#23875d', 'none', 11), roll = stage.add(sb(0.3));
+  kC.name = 'kid C'; kD.name = 'kid D'; kE.name = 'kid E'; sm.name = 'snowman'; roll.name = 'rolled ball';
+  // C lifts the head and tosses it at 0.8; D places the carrot (arm 0) and tosses the hat (arm 1) at 3.4. Each arm is up and settled before its toss.
+  const actC = beats([[0, { lift: 0.45, squash: 0, mouth: 'smile' }], [0.5, { squash: 0.14 }, { move: 0.17, back: 0, over: 0 }],
+    [0.7, { lift: 1, squash: 0 }, { move: 0.2, back: 0, over: 0.08, settle: 0.1 }], [1.6, { lift: 0 }, { move: 0.3 }],
+    [3.92, { squash: 0.2 }, { move: 0.17, back: 0, over: 0 }], [4.05, { squash: 0 }, { move: 0.13, back: 0, over: 0.5 }]]);
+  const actD = beats([[0, { lift: [0, 0.45], squash: 0, mouth: 'smile' }], [0.95, { mouth: 'o' }], [1.6, { mouth: 'smile' }],
+    [2.1, { lift: [0.6, 0.45] }, { move: 0.3 }], [2.8, { lift: [0, 0.45] }, { move: 0.3 }],
+    [3.3, { lift: [0, 1] }, { move: 0.3, over: 0.06, settle: 0.1 }], [4.0, { lift: [0, 0] }, { move: 0.25 }],
+    [4.07, { squash: 0.2 }, { move: 0.17, back: 0, over: 0 }], [4.2, { squash: 0 }, { move: 0.13, back: 0, over: 0.5 }]]);
+  // E shoves the big ball along in three pushes, then walks it back: holds between the shoves
+  const actE = beats([[0, { x: -0.45, lean: 0.42 }], [0.8, { x: -0.15, lean: 0.55 }, { move: 0.5 }], [1.7, { x: 0.15 }, { move: 0.5 }], [2.6, { x: 0.45 }, { move: 0.5 }],
+    [3.0, { lean: 0.3 }, { move: 0.3 }], [4.7, { x: -0.45, lean: 0.42 }, { move: 1.5, back: 0, over: 0 }]]);
   // Nothing floats: C carries the head on both hands and D holds the hat. Each is lifted, then tossed the last bit.
   const V = new THREE.Vector3(), HEAD = [0, 1.26, 0], HAT = [0, 0.16, 0];
   const held = (k, into, i, up) => {                                     // on a kid's hands (both, or hand i), a little further out so it clears the coat; in `into`'s own space
@@ -147,18 +166,16 @@ export default function scene(stage) {
   const hop = (a, b, k, h) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k) + h * 4 * k * (1 - k), lerp(a[2], b[2], k)];
   const between = (a, b, u) => Math.min(1, Math.max(0, (u - a) / (b - a)));
   sm.updateWorldMatrix(true, true);
-  kC.tick(0); kC.lift(1); const headUp = held(kC, sm, null, 0.2);        // where the head leaves C's hands
+  kC.tick(0); kC.strike(actC(0.8)); const headUp = held(kC, sm, null, 0.2);   // where the head leaves C's hands
   sm.head.position.set(...HEAD); sm.head.updateWorldMatrix(true, false);
-  kD.tick(0); kD.lift(1, 1); const hatUp = held(kD, sm.head, 1, 0.1);    // where the hat leaves D's hand
+  kD.tick(0); kD.strike(actD(3.4)); const hatUp = held(kD, sm.head, 1, 0.1);   // where the hat leaves D's hand
   stage.tick((t) => {
     const u = t < 10 ? t % 5 : Math.min(5, t - 10), head = sm.head, hat = head.hat;
     kC.pose = u > 4.0 ? 'cheer' : 'stand'; kD.pose = u > 4.15 ? 'cheer' : 'stand';
     sm.tick(t); kC.tick(t); kD.tick(t); kE.tick(t);
     // the head is tossed at 0.8 and lands at 1.2; the carrot at 2.2; the face wakes at 2.6; the hat is tossed at 3.4 and lands at 3.75
-    if (u < 4) {
-      kC.lift((0.45 + 0.55 * smooth(0.25, 0.75, u)) * (1 - smooth(1.0, 1.5, u)));
-      kD.lift((0.45 + 0.55 * smooth(2.95, 3.4, u)) * (1 - smooth(3.6, 4.0, u)), 1); kD.lift(0.6 * bump(1.7, 2.1, 2.3, 2.7, u), 0);
-    }
+    kC.strike(actC(u)); kD.strike(actD(u));
+    kC.hat.rotation.x = wobble(u, 0.7, 0.08, 0.6, 2) + wobble(u, 4.05, 0.1, 0.8, 2.5); kD.hat.rotation.x = wobble(u, 3.3, 0.08, 0.6, 2) + wobble(u, 4.2, 0.1, 0.8, 2.5);
     head.scale.setScalar(1); head.position.set(...(u < 0.8 ? held(kC, sm, null, 0.2) : hop(headUp, HEAD, between(0.8, 1.2, u), 0.2)));
     squash(head, 0.22 * bump(1.16, 1.22, 1.26, 1.5, u)); if (u < 4) head.rotation.z = 0;
     popIn(head.carrot, u, 2.2, 0.3); popIn(head.eyes, u, 2.6, 0.35);
@@ -167,7 +184,7 @@ export default function scene(stage) {
     hat.visible = true; hat.scale.setScalar(1); hat.position.set(...(u < 3.4 ? held(kD, head, 1, 0.1) : hop(hatUp, HAT, hk, 0.18)));
     hat.rotation.set(0.35 * (1 - hk), 0, -0.12 * hk); squash(hat, 0.2 * bump(3.72, 3.76, 3.8, 4.0, u));
     // the third kid rolls a new ball back and forth
-    const ex = wave(t, 5, 0.45); kE.position.set(pE[0] + ex * Math.sin(1.2), 0, pE[1] + ex * Math.cos(1.2)); kE.body.rotation.x = 0.5; kE.lift(0.4);
+    const e = actE(t % 5), ex = e.x; kE.position.set(pE[0] + ex * Math.sin(1.2), 0, pE[1] + ex * Math.cos(1.2)); kE.strike({ lean: e.lean, lift: 0.4 });
     roll.position.set(kE.position.x + Math.sin(1.2) * 0.55, 0.28, kE.position.z + Math.cos(1.2) * 0.55); roll.rotation.x = ex * 3.2;
   });
 

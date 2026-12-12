@@ -6,6 +6,9 @@
 //         clip[=SEC[,FROM]]      an MP4 (default: the whole film)
 //         cuts                   one MP4 per cut of the film: cut-1-<shot>-<size>.mp4, cut-2-...
 //         gif[=SEC[,FROM]]       a looping GIF, --width pixels wide (480), for a README or a message
+//         motion[=SEC[,FROM]]    ONE labelled JPEG of every clay frame in SEC seconds (default 1, up to 3) from FROM, and one line per
+//                                moving thing: which frames it held and how far it moved. How to judge movement without video.
+//                                Give the things you want to follow a name first: kid.name = 'kid A'.                                // [tools]
 //         shots                  one still of every camera the scene names
 //         moods                  one still in every mood
 //         apart                  the same frame with each ingredient of the look switched off in turn
@@ -133,6 +136,79 @@ try {
     const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
   };
+  /* [tools] motion: every clay frame of a short stretch side by side, and what each moving thing did frame by frame.
+     Movement is measured on the models, not the pixels, so a moving camera does not hide it. Scattered crowds (falling snow, crumbs) are left out. */
+  const motion = async (sec, from) => {
+    const fps = await run('__clay.options.fps'), n = Math.max(2, Math.min(36, Math.round(sec * fps))), n0 = Math.round(from * fps), F = Array.from({ length: n }, (_, i) => ({ t: (n0 + i + 0.01) / fps }));   // exact clay frames, never the same one twice
+    let L = { cw: 0 };
+    for (let cols = 1, gap = 6; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols), c0 = Math.min((1600 - (cols + 1) * gap) / cols, (1600 - (rows + 1) * gap) / rows * W / H);
+      const cw = Math.floor(c0 * Math.min(1, Math.sqrt(1.15e6 / (cols * rows * c0 * c0 * H / W))));
+      if (cw > L.cw) L = { cols, rows, gap, cw, ch: Math.round(cw * H / W) };
+    }
+    Object.assign(L, { w: L.cols * (L.cw + L.gap) + L.gap, h: L.rows * (L.ch + L.gap) + L.gap });
+    const r = await run(`(() => {
+      const F = ${JSON.stringify(F)}, L = ${JSON.stringify(L)}, T = __clay.THREE, cv = document.createElement('canvas'), g = cv.getContext('2d');
+      cv.width = L.w; cv.height = L.h; g.fillStyle = '#2a2230'; g.fillRect(0, 0, L.w, L.h); g.imageSmoothingQuality = 'high';
+      const fs = Math.max(15, Math.round(L.cw / 22)); g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textBaseline = 'middle';
+      // the things that can move: the outermost object with its own tick (a person, not the face on it), else whatever was added to the set directly
+      const nodes = [], actors = new Map();
+      const walk = (o, actor, ticking) => {
+        if (o.userData.table || o.userData.backdrop || o.isInstancedMesh || o.isLight || o.isCamera) return;
+        if (!ticking && typeof o.tick === 'function') { actor = o; ticking = true; } else if (!actor) actor = o;
+        if (actor) { if (!actors.has(actor)) actors.set(actor, { steps: [], seen: false, at: null }); nodes.push({ o, actor, last: null }); }
+        o.children.forEach((c) => walk(c, actor, ticking));
+      };
+      __clay.scene.children.forEach((c) => walk(c, null, false));
+      const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }, v = new T.Vector3(), cam = { last: null, steps: [] };
+      F.forEach((f, i) => {
+        __clay.seek(f.t); __clay.scene.updateMatrixWorld(true);
+        const x = L.gap + (i % L.cols) * (L.cw + L.gap), y = L.gap + Math.floor(i / L.cols) * (L.ch + L.gap);
+        g.drawImage(__clay.renderer.domElement, x, y, L.cw, L.ch);
+        const label = (i + 1) + '   ' + f.t.toFixed(2) + 's', tw = g.measureText(label).width;
+        g.fillStyle = 'rgba(30,20,40,.78)'; g.fillRect(x + 6, y + 6, tw + fs, fs * 1.6); g.fillStyle = '#fff0dc'; g.fillText(label, x + 6 + fs / 2, y + 6 + fs * 0.8);
+        for (const a of actors.values()) a.steps.push(0);
+        for (const nd of nodes) {
+          const e = nd.o.matrixWorld.elements, now = shown(nd.o) ? [e[12], e[13], e[14], e[0], e[1], e[2], e[4], e[5], e[6]] : null, a = nd.actor ? actors.get(nd.actor) : null;
+          if (now && nd.last) { const d = Math.hypot(now[0] - nd.last[0], now[1] - nd.last[1], now[2] - nd.last[2]) + 0.25 * Math.hypot(now[3] - nd.last[3], now[4] - nd.last[4], now[5] - nd.last[5], now[6] - nd.last[6], now[7] - nd.last[7], now[8] - nd.last[8]); if (d > a.steps[i]) a.steps[i] = d; }
+          nd.last = now;
+        }
+        for (const [o, a] of actors) { v.setFromMatrixPosition(o.matrixWorld); if (!a.at) a.at = [v.x, v.z]; v.project(__clay.camera); if (shown(o) && Math.abs(v.x) < 1 && Math.abs(v.y) < 1.1 && v.z < 1) a.seen = true; }
+        const c = __clay.camera.matrixWorld.elements, cn = [c[12], c[13], c[14], c[8], c[9], c[10]];
+        cam.steps.push(cam.last ? Math.hypot(cn[0] - cam.last[0], cn[1] - cam.last[1], cn[2] - cam.last[2]) + Math.hypot(cn[3] - cam.last[3], cn[4] - cam.last[4], cn[5] - cam.last[5]) : 0); cam.last = cn;
+      });
+      const R = __clay.options.radius, box = new T.Box3(), size = new T.Vector3(), out = [], count = {};
+      for (const [o, a] of actors) {
+        box.setFromObject(o).getSize(size);
+        const tall = Math.max(size.x, size.y, size.z) || 1, eps = Math.max(R * 2e-4, tall * 0.006), st = a.steps.slice(1).map((d) => (d > eps ? d : 0)), moved = st.filter((d) => d > 0).length; if (!moved) continue;   // breathing and a slow look around count as a hold
+        const what = o.name || (o.arms && o.face ? 'person' : o.face ? 'creature' : 'thing'); count[what] = (count[what] ?? 0) + 1;
+        const where = a.at.map((q) => Math.round(q * 10) / 10);
+        out.push({ name: o.name ? o.name + (count[what] > 1 ? ' ' + count[what] : '') : what + ' at ' + where.join(', '), at: where, seen: a.seen, steps: st, moved, tall });
+      }
+      let q = 0.82, d = cv.toDataURL('image/jpeg', q);
+      while (d.length * 0.75 > 340000 && q > 0.45) d = cv.toDataURL('image/jpeg', q -= 0.08);
+      return { d, q, out, cam: cam.steps.slice(1), eps: R * 2e-4 };
+    })()`);
+    await run(home);
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}motion-${from}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
+    fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', n + ' frames from ' + from + ' s, quality ' + r.q.toFixed(2));
+    // one line each. Steps are measured against the thing's own size, so a cat and a bus read the same way.
+    const mark = (d, tall) => { const k = d / tall; return k <= 0 ? '.' : k < 0.02 ? '-' : String(Math.min(9, Math.max(1, Math.round(k / 0.25 * 9)))); };
+    const lines = r.out.map((a) => {
+      const frames = a.steps.map((d) => mark(d, a.tall)).join(''), loud = [...frames].map((c) => c >= '1' && c <= '9'), quiet = loud.filter((x) => !x).length;
+      let longest = 0, cur = 0; for (const x of loud) { cur = x ? cur + 1 : 0; if (cur > longest) longest = cur; }
+      const top = Math.max(...a.steps), big = top > a.tall * 0.45 ? `, one big step at frame ${a.steps.indexOf(top) + 2}` : '';
+      const reads = !loud.includes(true) ? 'only settles' : quiet === 0 ? 'never still' : longest >= 8 ? 'long glide' : 'holds and moves';
+      return { name: a.name, at: a.at, inFrame: a.seen, frames, quiet, of: a.steps.length, longestMove: longest, reads: reads + big, most: top / a.tall };
+    }).sort((a, b2) => b2.inFrame - a.inFrame || b2.most - a.most);
+    const camMoves = r.cam.filter((d) => d > r.eps).length;
+    report.motion = { from, frames: n, camera: camMoves ? 'moving' : 'still', things: lines.map(({ most, ...l }) => l) };
+    console.log('motion', `frames 2 to ${n}, one mark each:  . still   - settling   1-9 how far it moved (9 = a quarter of its own size, or more). Camera ${camMoves ? 'moves' : 'is still'}.`);
+    const shownLines = lines.filter((l) => l.inFrame && l.reads !== 'only settles').slice(0, 14), w = Math.max(8, ...shownLines.map((l) => l.name.length));
+    for (const l of shownLines) console.log('motion', l.name.padEnd(w), l.frames, ` ${l.reads}: still or settling ${l.quiet} of ${l.of}, longest move ${l.longestMove} frames`);
+    if (lines.length > shownLines.length) console.log('motion', `${lines.length - shownLines.length} more not listed: off screen, only settling, or past the first 14`);
+    if (!lines.length) console.log('motion', 'nothing on the set moved in these frames');
+  };
   const glb = async (t) => {                                                     // [tools] the set as a 3D model, through lib/clay-export.js
     const n = await run(`(async () => { const { exportGLB } = await import(new URL('lib/clay-export.js', location.href).href);
       const b = await exportGLB(__clay, { t: ${t}, ...${opt.glb ?? '{}'} }); window.__glb = new Uint8Array(await b.arrayBuffer()); window.__glbStats = b.stats; return __glb.length; })()`);
@@ -163,6 +239,7 @@ try {
       console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');
     } else if (kind === 'sheet' || kind === 'check') await sheet(kind === 'sheet', Number(v ?? 4));
     else if (kind === 'storyboard') await sheet(true, 4, true, Math.max(1, Math.min(5, Number(v ?? 1) | 0)));   // [tools]
+    else if (kind === 'motion') { const [sec = 1, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number); await motion(sec, from); }   // [tools]
     else if (kind === 'glb') await glb(Number(v ?? 0));                                                    // [tools]
     else throw new Error('unknown shot ' + job);
   }

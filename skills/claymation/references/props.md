@@ -83,28 +83,64 @@ In a `crowd` they cost about 60%.
 `snow: true` (or a colour) on `tree`, `house`, `shop` and `lamp` adds a cap of snow. Ground: your own ground in an
 off-white, `drift()` heaps in a `crowd`, `mat: 'cotton'`. Air: `stage.add(snow({ x, z }))` over the whole set.
 
-## Acting: hold, throw, duck, lift
+## Acting: pose to pose
 
-People have `.hands[0|1]`, `.body`, `.head`, `.hat`. Call these after `p.tick(t)`; each is pure in `t`.
+A clay animator holds a pose, then gets to the next one in a few frames: a small move the wrong way first, a fast
+move, a little too far, and it settles. Write the poses as a list of beats and let `beats()` do the rest.
+People have `.hands[0|1]`, `.body`, `.head`, `.hat`. Call `strike` and `throwAt` after `p.tick(t)`; each is pure in `t`.
 
 ```js
-import { toss, bump } from './lib/claykit.js';
+import { toss } from './lib/claykit.js';
+import { beats, wobble } from './lib/clay-acting.js';
 const ball = stage.add(model([{ ball: 0.13, color: '#f4f7ff' }], { mat: 'cotton' }));
+// [second the pose is reached, pose, options]. A channel a beat leaves out stays as it was.
+const duckAct = beats([[0, { duck: 0, mouth: 'smile' }],
+  [2.8, { duck: 1, mouth: 'o' }, { move: 0.25 }],                       // down behind the wall by 2.8: starts 3 frames earlier, then holds
+  [3.6, { duck: 0, mouth: 'smile' }]]);                                 // up again by 3.6 (the default move is 0.33 s, four frames)
+const hitAct = beats([[0, { flinch: 0 }],
+  [3.29, { flinch: 1 }, { move: 0.09, back: 0, over: 0.3 }],            // hit at 3.2: no wind-up, one frame, well past the pose
+  [3.95, { flinch: 0 }, { move: 0.4, back: 0 }]]);
 stage.add(kid, (t) => {
-  kid.tick(t);
+  kid.tick(t); other.tick(t);
   kid.throwAt(t, 2.5);                                  // winds up from 1.9, releases at 2.5, follows through
   toss(ball, [x0, 1.2, z0], [x1, 1.3, z1], t, 2.5, 0.7, 0.45);   // the ball: from, to, t, release time, seconds in the air, arc height. Hidden before and after
-  other.duck(bump(2.6, 2.8, 3.3, 3.6, t));               // 0 to 1: down behind something, hands over head
-  other.flinch(bump(3.2, 3.28, 3.5, 3.9, t));            // knocked back and squashed by a hit
-  kid.lift(0.45);                                       // arms forward to carry; 1 is overhead. lift(k, 0) is one arm
+  other.strike(duckAct(t)); kid.strike(hitAct(t));
+  kid.hat.rotation.x = wobble(t, 3.2, 0.1);             // a loose part keeps going after the body stops. Keep it small
 });
 kid.hold(lantern);                                      // once, while building: it now moves with the hand
 ```
 
+| `strike` channel | Does |
+|---|---|
+| `duck`, `flinch` | 0 to 1: down behind something with hands over the head; knocked back and squashed |
+| `lift` | 0 to 1 for both arms (0.45 carries in front, 1 is overhead), or `[arm 0, arm 1]` |
+| `swing` | `[arm 0, arm 1]`, radians forward |
+| `lean`, `sway`, `twist`, `up` | the body: radians forward, sideways, round; height off the ground |
+| `squash` | 0.2 is a fifth shorter and wider (a dip before a jump or a cheer); negative stretches |
+| `look`, `nod`, `tilt` | the head, radians |
+| `eyes`, `mouth` | 0 shut to 1 wide; `'smile' \| 'sad' \| 'flat' \| 'o'` |
+
+| Beat option | Default | Use |
+|---|---|---|
+| `move` | 0.33 s | how long the move takes. 0.1 to 0.25 is snappy; over 0.6 reads slow and heavy |
+| `back` | 0.14 | how far it first goes the wrong way. 0 for a reaction: a hit has no wind-up |
+| `over` | 0.12 | how far past the pose it goes. 0 for something heavy or tired, 0.3 or more for a shock |
+| `settle` | 0.25 s | how long it takes to come to rest |
+
+Rules that make it read as hand-animated:
+
+- One move at a time per character, with at least 4 still frames between moves. Cascading moves leave no hold.
+- When one character acts, the others hold. The eye follows what moves.
+- A dip before a big move (`squash: 0.2` landing two frames before a cheer), and a toss only after the lift has settled.
+- Any numbers can be beats, not only a person's: `const p = beats([[0, { x: -0.4 }], [0.8, { x: 0 }, { move: 0.5 }]])(t)`
+  moves a pushed ball in shoves instead of a glide. `step(t, 2)` holds time for two frames, for background characters.
+- `kid.duck(k)`, `kid.lift(k, arm)` and `kid.flinch(k)` still work directly for a pose that never changes.
+
 `kid.handAt()` is where the hand is now, for a toss that starts exactly there. Whatever someone carries should sit on
 the hands and clear their own coat and whatever they stand next to: stand them a step out and turn them three-quarters
 to the lens. Nothing should rise by itself: lift it, then toss it the last bit. Set `.pose` before `tick(t)`. Something that happens once in a film
-(a head put on a snowman) is `smooth(a, b, t)` on a position plus `popIn(part, t, at)` for what appears.
+(a head put on a snowman) is a carry and a `toss()`, plus `popIn(part, t, at)` for what appears. Check any action with
+`capture.mjs my-scene motion=1,FROM`: see Judging movement in `references/motion-and-film.md`.
 
 ## Placing living things
 
