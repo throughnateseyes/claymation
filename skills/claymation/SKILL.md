@@ -57,6 +57,21 @@ gives subject and colours; a clay still or a model photo can also set the finish
 paste the image in. For a real place, read `references/places.md` first. For a named living artist, film or game, take
 the craft (thumbprints, big heads, warm light) and design your own characters and sets.
 
+No photos, but the subject is something real a stranger could check (a place, a landmark, a breed, a vehicle, a
+dish, a kind of building)? Find some before the spec. Memory gets the icons roughly right and the layout and colours wrong:
+
+```
+node <this skill>/scripts/refs.mjs my-scene "dolores park san francisco" "dolores park skyline view"   # one numbered contact sheet
+node <this skill>/scripts/refs.mjs my-scene --keep 3,7                                                 # saved to refs/, with credits
+```
+
+Two to four plain searches: the common name, then the view you need ("aerial", "street", "interior"). Look at
+`refs/found/sheet.jpg` and keep 2 to 4: one wide view that gives the layout, then close ones for the hero and its
+colours. Then treat them like the user's photos (`references/photos.md`), and say in the report that you found them.
+If you have your own web or image search, use it as well. Skip this for invented subjects, and for the user's own
+place, pet or product: a stranger's photo is not theirs (ask them instead, step 2). Never sculpt a real person
+from a photo; people in it give only crowd size, clothes and colours.
+
 ### 2. Ask, then write the spec and the storyboard
 
 **Hands-off** means the user said "just make it", or nobody can answer (a scheduled run, or you are a subagent).
@@ -242,7 +257,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 |---|---|
 | `references/gallery.md` | Before sculpting and when judging: six finished scenes, what was asked, why they work |
 | `references/look.md` | The frame looks like plastic, flat, washed out or full-size; a mood of your own; knitted clothes, cotton snow |
-| `references/photos.md` | There are reference photos: reading them, colours, a shot per photo, comparing |
+| `references/photos.md` | There are reference photos, given or found: reading them, colours, a shot per photo, comparing |
 | `references/props.md` | Always, before sculpting: the ready-made props and their options |
 | `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
 | `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |

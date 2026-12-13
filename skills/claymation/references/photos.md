@@ -2,6 +2,15 @@
 
 The photos are the brief. The aim: someone who knows the place says its name.
 
+No photos from the user? `refs.mjs` finds them (step 1 of SKILL.md). Everything below applies to found photos too,
+with three differences:
+
+- Found photos are of the real thing, not of the user's version. Fine for a landmark; wrong for their own house or dog.
+- Strangers shoot odd moments: a crowd at a festival, a street at night, a close-up. Keep the views that show
+  the place as most people remember it, and say if the mood you chose comes from a photo or from the brief.
+- They stay in `refs/` for `palette.mjs` and `compare`; `refs/CREDITS.md` lists where each came from. They are
+  for looking at only: never paste one into the scene, the page or the bundle.
+
 ## Read them, before the spec
 
 - For each photo, write one line: where the camera stands, which way it looks, what is left, right and behind.

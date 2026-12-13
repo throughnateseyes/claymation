@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- `refs.mjs` finds reference photos when the user gave none: it searches Wikimedia Commons and Openverse (no key),
+  makes one numbered contact sheet with source and license on each, and `--keep 3,7` saves the chosen ones to `refs/`
+  with a `CREDITS.md`, ready for `palette.mjs` and `compare`. Step 1 of SKILL.md says when to use it (anything real
+  a stranger could check) and when not to (invented subjects, the user's own place, pet or product).
+
 ## 0.8.1 (2026-12-12)
 
 From building a Dolores Park scene (a hillside of people and dogs, the city behind) and asking what a stranger would
