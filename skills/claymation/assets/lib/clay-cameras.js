@@ -118,8 +118,11 @@ export function frame(stage, subject, o = {}) {
     if (!hits) break;
   }
   const r = (v) => v.toArray().map((x) => Math.round(x * 1000) / 1000);
-  return { pos: r(best.w.pos), tgt: r(best.w.tgt), focus: r(best.fp), tall: { pos: r(best.t.pos), tgt: r(best.t.tgt), back: 1 }, ...extra };
+  const spec = { pos: r(best.w.pos), tgt: r(best.w.tgt), focus: r(best.fp), tall: { pos: r(best.t.pos), tgt: r(best.t.tgt), back: 1 }, ...extra };
+  return framed(stage, spec, subject);
 }
+// Remember what each framed shot is of, so capture.mjs can tell when something walks in front of it. Matched by camera position.
+function framed(stage, spec, subject) { (stage.framed ??= []).push({ pos: spec.pos, tall: spec.tall?.pos, subject }); return spec; }
 
 /* ---------- a vocabulary of angles: each is frame() with taste baked in; any option still overrides ---------- */
 export const establishing = (stage, set, o) => frame(stage, set, { fill: 1, from: 'front', height: 'high', clear: false, ...o });
@@ -142,7 +145,7 @@ export function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.
     const D = Math.max(near, Math.min(fitDistance(tb, tc, dir, th, tv, fill).d, near + (w + h) * back));   // the target fits, but the shoulder stays big
     return { pos: r(tc.clone().addScaledVector(dir, D).addScaledVector(UP, h * 0.08)), tgt: r(tc.clone().lerp(S, 0.12)) };
   };
-  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1, focus: r(tc) }, ...(lens ? { lens } : {}), ...extra };
+  return framed(stage, { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1, focus: r(tc) }, ...(lens ? { lens } : {}), ...extra }, target);
 }
 
 /* ---------- moves: shot.move = one move or a list. Each gets (k 0..1 through the shot, t, rig {pos, tgt, focus}, stage) ---------- */

@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.9.0"
+  version: "0.10.0"
 ---
 
 # Claymation
@@ -187,12 +187,32 @@ node <this skill>/scripts/capture.mjs my-scene sheet                  # to judge
 node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it will be filmed tall
 node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
 node <this skill>/scripts/capture.mjs my-scene compare=refs/a.jpg@wide     # with photos: each photo beside its shot (references/photos.md)
+node <this skill>/scripts/capture.mjs my-scene turnaround                  # each piece you sculpted, from four sides and beside the kit's person and dog
+node <this skill>/scripts/capture.mjs my-scene review                      # a second opinion from someone who has not seen the scene (below)
 ```
 
 `check`, `sheet` and `storyboard` also print two kinds of line. `cast` counts everyone with a face by kind (`14 dogs,
 49 people`): hold it against CAST and every creature the brief names. `note` lines name what a stranger would spot:
 a head cut by the top of the frame (fix it unless it is soft, far behind the subject), a big face sliced at the side, a set that is mostly near-white, a
-washed-out frame. A soft shoulder well in front of the focus (an over-the-shoulder) is left out on purpose. Each is a lead to look at, not a verdict: a crowd running off the side of a wide is fine.
+washed-out frame, a big sharp face with its back to the lens. A soft shoulder well in front of the focus (an over-the-shoulder) is left out on purpose.
+
+They also check what one look at the sheet misses:
+
+- **Every clay frame of the film:** a cut's subject (what you passed to `frame()`, else the thing at the focus)
+  hidden behind something nearer the lens, with what hides it and when: `cut 3 horns: "monk left" is up to 70%
+  hidden from 11.2 to 11.6 s, by "dancer 4": it passes in front`. Something that walks through for a third of a
+  second never shows on a sheet; this is where it turns up. A thing standing in front for the whole cut is only
+  named past 55%: below that it is layering.
+- **The set:** characters and placed models floating or sunk, two characters inside each other, rolls and rods too
+  thin for clay, black, pure white or grey clay, and, if the spec has a PALETTE line, clay far from it.
+
+Each note is a lead to look at, not a verdict: a crowd running off the side of a wide is fine. Fix every `hidden`,
+`floating`, `sunk` and `inside each other` unless you meant it. Name things so the notes can: `kid.name = 'kid A'`.
+
+**Anything you sculpted by hand** (a character, a vehicle, the hero), run `turnaround` once and look at it: each
+piece alone from the front, side, back and other side, then beside the kit's own person and dog. Fix a hollow or
+flat back, a face or arm on the wrong side, parts floating free, and a size, eye or finish that does not match the
+kit. It is how a new character ends up as consistent as the ready-made ones.
 
 Look at the sheet, not at a pile of stills, next to the closest picture in `references/gallery.md`. Ask, in this order:
 
@@ -208,6 +228,12 @@ Look at the sheet, not at a pile of stills, next to the closest picture in `refe
   between moves, and does each move take 2 to 5 frames? The job also prints one line per moving thing, such as
   `kid A  ..256751...  holds and moves` (`.` still, `-` settling, `1-9` how far it moved). A lead that reads
   `never still` or `long glide` needs holds. Name what you want to follow first: `kid.name = 'kid A'`.
+
+**A second opinion, before the storyboard.** You are the worst judge of what you built: you know what it is meant to
+be. `review` saves the opening frame, a sheet labelled only 1, 2, 3, and `review.md`, a prompt for a stranger. If you
+can start a subagent, give it only that file's path and nothing about the brief; otherwise ask the user to look. If
+its WHAT IT IS does not match your SUBJECT, or STAR is not your HERO, the scene does not read yet: fix that first,
+then the worst line it scored under 4. Hands-off, you still run it if you can start a subagent.
 
 The script also prints numbers. Day scenes usually sit at brightness 0.5 to 0.72, saturation 0.25 to 0.45, 4 or more
 hue families, under 2% blown, under 3 million triangles. Night scenes sit at brightness 0.25 to 0.42. With the desk in frame, saturation

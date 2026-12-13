@@ -46,7 +46,7 @@ In a `crowd` they cost about 60%.
 | `hill` | hill or mountain | `kind` hill, mountain; `w`, `h`, `snow` colour | 1 to 2 k |
 | `cloud` | cotton cloud, centred | `string` (thread length up), `color` | 2.6 k |
 | `sun` | sun with rays, or crescent moon (glows at night); centred, faces +z | `kind` sun, moon | 0.6 to 3 k |
-| `house` | house with door and glowing windows | `kind` cottage, town (2 floors, 2.4 tall), hut; `wall`, `roof`, `shutters` | 4 to 7 k |
+| `house` | house with door and glowing windows | `kind` cottage, town (2 floors, 2.4 tall), hut, farm (Himalayan farmhouse, 2.25 tall: white ground floor, timber upper floor with painted windows, shingle roof lifted on posts, stones on it; `door` is the timber colour); `wall`, `roof`, `shutters` | 4 to 8 k |
 | `shop` | shop with striped awning, big window, sign | `awning: [c1, c2]`, `icon`, `sign` | 10 k |
 | `tower` | block of flats, lit windows front and +x side | `floors` (0.5 each), `w`, `d`, `wall` | 8 k |
 | `stall` | market stall, counter 0.82 high, awning | `goods` fruit, bowls, buns, null; `awning`, `cloth`, `w` | 20 k |
@@ -79,9 +79,15 @@ In a `crowd` they cost about 60%.
 | `drift` | a low heap of snow, sand or flour | `w`, `d`, `h`, `color` | 0.8 k |
 | `gift` | wrapped box with ribbon and bow, 0.4 across | `color`, `ribbon`, `size` | 1 k |
 | `steam` | living: cotton puffs rising and fading | `at`, `size`, `n`, `every`, `rise` | 2 k |
+| `dancer` | living: festival dancer with a face, 1.6 tall with the hat: brocade robe that flares as it spins, wide hat with a crown, ribbons, a hand drum (arm 0) and a curved beater (arm 1). It spins an inner group, so the turn you give the root stays | `pose` spin (hold, drum beat, a whole turn in a few frames, settle; once every `every` 2.4 s), stand (still, drum held up); `phase` (0 to 1, a share of the cycle); `robe`, `trim`, `apron`, `crown`, `hat`, `skin`, `drum`; `lead: true` (gold crown) | 17 k (14) |
+| `horn` | long ochre horn with gold bands and a bell, lying along +z from its mouthpiece at the origin. For a person: see Festival and temple | `length` (2.3), `color`, `band` | 4 k |
+| `prayerWheel` | living: big red-and-gold prayer wheel on an axle, 1.4 tall; turns in clay-frame steps. `.wheel` | `house: true` (a small open-fronted shelter round it, hipped roof, gold finial; 2.6 tall, open to +z); `color`, `band`, `wall`, `roof`, `speed`, `size` | 10 k (2); 15 k (3) with the house |
+| `prayerFlags` | living: sagging string of small five-colour flags (blue, white, red, green, yellow) fluttering in clay-frame steps | `from`, `to` (world points, like `lanterns`), `sag` (0.6), `gap` (0.3 between flags), `colors`, `cord`, `poles` | 0.25 k a flag (2) |
+| `flagPole` | living: tall pale pole with a long white banner down one side that swings in steps | `h` (2.9), `color` (banner), `pole`, `tip` | 3.5 k (2) |
+| `terraces` | not a model: `{ height, color }` for `land()`. Fields step up by `rise` every `step` outside a flat area; risers are earth, fields alternate `colors` in patches | `out(x, z)` (how far outside the flat area, 0 or less inside), `step` (1.25), `rise` (0.5), `colors`, `earth`, `floor`, `patch`, `base`. Example in `references/sculpting.md`, Land | (the land's) |
 
 **Not in the table?** Then it is not in the kit: importing a name that is not here stops the page loading. The
-living animals are `cat`, `dog`, `bird` and `fish`; people are `person`, `figure` and `buddy`. Anything else (a
+living animals are `cat`, `dog`, `bird` and `fish`; people are `person`, `dancer`, `figure` and `buddy`. Anything else (a
 tortoise, a rabbit, an octopus, a robot, a glass wall) you sculpt from lumps: see "A character of your own" and the
 Recipes in `references/sculpting.md`.
 
@@ -89,6 +95,27 @@ Recipes in `references/sculpting.md`.
 
 `snow: true` (or a colour) on `tree`, `house`, `shop` and `lamp` adds a cap of snow. Ground: your own ground in an
 off-white, `drift()` heaps in a `crowd`, `mat: 'cotton'`. Air: `stage.add(snow({ x, z }))` over the whole set.
+
+## Festival and temple
+
+A Himalayan festival (picture: `assets/gallery/props-festival.jpg`): `dancer`, `horn`, `prayerWheel`, `prayerFlags`,
+`flagPole`, `house({ kind: 'farm' })`, and `terraces` for the hills round it.
+
+```js
+import { dancer, horn, prayerWheel, prayerFlags, flagPole, terraces, house, person, make } from './lib/clay-props.js';
+const d = dancer({ lead: true, phase: 0.3 }); d.position.set(0, 0, 1); d.rotation.y = 0.3; stage.add(d);
+const shrine = prayerWheel({ house: true }); shrine.position.set(3, 0, -1); stage.add(shrine);
+stage.add(prayerFlags({ from: [-3, 2.6, -2], to: [3, 2.4, -2] }));
+// a horn for a person: a pivot at the mouth on the body. rotation.x 0.36 rests the bell on the ground, 0 holds it level
+const monk = person({ top: '#8e2f22', bottom: '#8e2f22', style: 'none' }), pivot = new THREE.Group();
+pivot.position.set(0, 0.9, 0.2); pivot.add(make(horn())); monk.body.add(pivot);
+stage.add(monk, (t) => { monk.tick(t); monk.strike({ lift: 0.45, look: 0 }); pivot.rotation.x = 0.36 - blow(t).up * 0.36; });   // blow: beats()
+```
+
+- Dancers in a ring: give each its own `phase` so they do not all spin on the same frame. To circle the ring, move
+  the root yourself; the spin stays inside.
+- A farmhouse on `terraces` needs a field deeper than the house (1.2): use `step: 1.8` or more, and put it in the
+  middle of one field with `T.height(x, z)`.
 
 ## Acting: pose to pose
 

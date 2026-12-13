@@ -1,5 +1,22 @@
 # Changes
 
+## 0.10.0 (2026-12-13)
+The agent checks its own work more like a stranger would.
+- `check`, `sheet` and `storyboard` now go through every clay frame of the film and say when a cut's subject is hidden
+  behind something nearer the lens, by what and when. A walker crossing the hero for a third of a second never shows on a
+  sheet; now it is a note. `frame()` and `overShoulder()` remember what they framed, so the note knows the subject.
+- The same jobs check the set: characters and placed models floating or sunk, two characters inside each other, rolls and
+  rods too thin for clay, black, pure white or grey clay, and clay far from the spec's PALETTE. A big sharp face with its
+  back to the lens is a note too.
+- `turnaround`: each piece sculpted by hand, alone from four sides, then beside the kit's own person and dog, with heights.
+- `review`: the opening frame, a sheet labelled 1, 2, 3 and a prompt for a fresh agent that has not seen the brief. SKILL.md
+  says to run it before the storyboard and to fix the scene first if the stranger cannot name the subject.
+- New props from the temple festival: `dancer`, `horn`, `prayerWheel`, `prayerFlags`, `flagPole`, `house({ kind: 'farm' })`
+  and `terraces()` for stepped fields. Pictured in `assets/gallery/props-festival.jpg`.
+- Tuned on the four example scenes, so real scenes do not drown in false alarms: things standing in front for a whole cut count only past 55%
+  hidden, flat slabs pressed onto walls are not "thin", cotton (snow, cloud, fog) may be white, and the desk shots are skipped.
+- The live demo runs on this version.
+
 ## 0.9.0 (2026-12-13)
 
 An agent no longer needs the user's photos to get a real place right.

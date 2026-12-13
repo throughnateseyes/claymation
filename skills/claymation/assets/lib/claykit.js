@@ -431,6 +431,7 @@ export function model(lumps, { mat = {}, ...opts } = {}) {
   const [solid, lit] = splitGlow(lumps), g = new THREE.Group();
   if (solid.length) g.add(shade(new THREE.Mesh(mold(solid, opts), clay('#ffffff', { vc: true, ...matOf(mat) }))));
   for (const set of litSets(lit)) g.add(shade(new THREE.Mesh(mold(set.map((l) => ({ ...l, color: '#ffffff' })), opts), glowMat(set[0]))));
+  g.lumps = lumps; g.mat = mat;                                                      // for capture.mjs: thin parts and colours
   return g;
 }
 // Many copies of one object in a single draw. items: [{ at, rot (y, or [x,y,z]), scale (number or [x,y,z]), color }]
@@ -447,7 +448,7 @@ export function scatter(lumps, items, { mat = {}, ...opts } = {}) {
   if (solid.length) put(mold(solid, opts), clay('#ffffff', { vc: true, ...matOf(mat) }), items.some((i) => i.color));
   for (const set of litSets(lit)) put(mold(set.map((l) => ({ ...l, color: '#ffffff' })), opts), glowMat(set[0]), false);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  g.items = items;
+  g.items = items; g.lumps = lumps; g.mat = mat;
   // place(fn): fn(item, i) may return { at, rot, scale } for this frame
   g.place = (fn) => {
     items.forEach((it, i) => {

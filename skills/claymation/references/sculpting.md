@@ -68,6 +68,13 @@ paint the parts it should tint `#ffffff`. Leave out the function to keep a crowd
 Use it for hills, coastlines, rivers, snow and sea. Keep it under about 250 x 250 steps. Put things on it with the
 same `height` function so nothing floats.
 
+Terraced fields: `terraces({ out, step, rise, colors })` in `clay-props.js` returns that `height` and `color`. `out(x, z)`
+is how far a point is outside the flat area (0 or less inside); fields step up by `rise` every `step`, risers are earth.
+```js
+const T = terraces({ out: (x, z) => -3 - z, step: 1.8 });          // flat in front, fields stepping up behind z = -3
+stage.add(land({ x: [-9, 9], z: [-9, 5], step: 0.2, ...T }));      // then place things at T.height(x, z)
+```
+
 ## Faces and people
 
 - `face({ size, gap, cheeks, sleepy })` is a face to stick on anything. It looks along +z; place it on the surface.

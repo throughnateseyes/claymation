@@ -3,6 +3,7 @@
 //   put(stage, house(), [x, 0, z], turn)   one object      crowd((seed) => tree({ seed }), items)   many, one draw each kind
 // Living props return a Group with .tick(t) (stage.add runs it) and a .pose you may change. All pure functions of t.
 import { model, scatter, face, rng, wave, track, lerp, smooth, THREE } from './claykit.js';
+import { beats } from './clay-acting.js';
 
 /* ---------- palette: every prop's default colours come from these roles ---------- */
 export const PALETTE = { ground: '#8cc46a', leaf: '#3fae7d', wood: '#a8674a', wall: '#f4c898', roof: '#d8503c', accent: '#f2a33c',
@@ -196,10 +197,23 @@ export function sign({ kind = 'post', w = 0.8, h = 0.45, color = P.accent, board
   else l = [...sides((s) => [{ drum: [0.05, 0.045, 0.72 + h], at: [s * w * 0.36, 0, -0.07], color: post }]), ...move(f, [0, 0.7, 0])];
   return done(l, size, { wobble: 0.008, grain: 6, boil: 0.1 });
 }
-// house: kind cottage | town | hut. Windows glow at night.
-export function house({ kind = 'cottage', size = 1, wall = P.wall, roof = P.roof, door: dc = P.wood, trim = P.cream, shutters = null, glow = P.glow, snow = false, seed = 1 } = {}) {
+// house: kind cottage | town | hut | farm. Windows glow at night.
+// farm: a Himalayan farmhouse, 2.25 tall: white ground floor, timber upper floor with painted windows, a shingle roof lifted on posts, stones on it.
+export function house({ kind = 'cottage', size = 1, wall = P.wall, roof = kind === 'farm' ? tone(P.stone, -0.3) : P.roof, door: dc = P.wood, trim = P.cream, shutters = null, glow = P.glow, snow = false, seed = 1 } = {}) {
   const r = rng(seed), win = (x, y, z, turn = 0, o) => move(window({ frame: trim, glow: r() < 0.8 && glow, shutters, ...o }), [x, y, z], turn), l = [];
-  if (kind === 'hut') l.push({ drum: [0.78, 0.72, 0.95], color: wall }, { cone: [1.02, 0.95], at: [0, 0.84, 0], color: roof }, { ball: 0.09, at: [0, 1.8, 0], color: tone(roof, -0.2) },
+  if (kind === 'farm') {
+    const W = 1.7, D = 1.2, G = 0.9, U = 0.62, RY = G + U + 0.3, RW = D + 0.75, RH = 0.42, red = tone(P.roof, -0.4), glass = tone(P.ink, 0.06);
+    // a painted window: frame, dark pane (lit at night), a mullion, a lintel wider than the frame
+    const pane = (x, y, z, w, h, frame, lintel, turn = 0, lit = false) => move([{ box: [w + 0.12, h + 0.12, 0.08], at: [0, -0.06, 0], color: frame }, { box: [w, h, 0.1], at: [0, 0, 0.01], color: glass, ...(lit && glow ? { glow } : {}) },
+      { box: [0.05, h, 0.12], at: [0, 0, 0.015], color: frame }, { box: [w + 0.3, 0.09, 0.14], at: [0, h + 0.06, 0], color: lintel }], [x, y, z], turn);
+    l.push({ box: [W, G, D], color: wall }, { box: [W + 0.04, 0.08, D + 0.04], at: [0, G - 0.06, 0], color: red }, { box: [W - 0.04, U, D - 0.04], at: [0, G, 0], color: dc },
+      ...move(door({ color: dc, frame: red, w: 0.3, h: 0.56 }), [0, 0, D / 2]), ...sides((s) => pane(s * 0.47, 0.32, D / 2, 0.2, 0.26, red, P.accent)),
+      ...[-0.5, 0, 0.5].flatMap((x) => pane(x, G + 0.12, D / 2 - 0.02, 0.24, 0.34, P.accent, P.roof, 0, r() < 0.7)),
+      ...sides((s) => pane(s * (W / 2 - 0.02), G + 0.12, 0, 0.24, 0.34, P.accent, P.roof, s * Math.PI / 2, r() < 0.7)),
+      ...sides((s) => sides((t) => [{ box: [0.1, RY - G - U + 0.04, 0.1], at: [s * (W / 2 - 0.1), G + U - 0.02, t * (D / 2 - 0.1)], color: dc }])),
+      { roof: [RW, RH, W + 0.6], at: [0, RY, 0], rot: [0, Math.PI / 2, 0], color: roof });
+    for (let k = -2; k <= 2; k++) { const z = 0.3 * ((k + seed) % 2 ? 1 : -1), f = (1 - Math.abs(z) / (RW / 2)) / 0.9; l.push({ ball: [0.09, 0.065, 0.085], at: [k * 0.42 + (r() - 0.5) * 0.08, RY + f * RH + 0.02, z], color: tone(P.stone, (r() - 0.5) * 0.2) }); }
+  } else if (kind === 'hut') l.push({ drum: [0.78, 0.72, 0.95], color: wall }, { cone: [1.02, 0.95], at: [0, 0.84, 0], color: roof }, { ball: 0.09, at: [0, 1.8, 0], color: tone(roof, -0.2) },
     ...move(door({ color: dc, frame: trim, arch: true, h: 0.45 }), [0, 0, 0.74]), ...win(0.52, 0.4, 0.54, 0.77, { shutters: null }), ...win(-0.52, 0.4, 0.54, -0.77, { shutters: null }));
   else if (kind === 'town') {
     const W = 1.15, H = 2.3, D = 1.1;
@@ -213,6 +227,7 @@ export function house({ kind = 'cottage', size = 1, wall = P.wall, roof = P.roof
       ...win(W / 2, 0.36, 0, Math.PI / 2), { box: [W + 0.06, 0.08, D + 0.06], color: tone(wall, -0.2) });
   }
   if (snow) { const c = snowOf(snow); l.push(...(kind === 'hut' ? [{ cone: [0.66, 0.62], at: [0, 1.24, 0], color: c }]
+    : kind === 'farm' ? [{ roof: [0.98, 0.2, 2.26], at: [0, 2.08, 0], rot: [0, Math.PI / 2, 0], color: c }]
     : kind === 'town' ? [{ box: [1.36, 0.16, 1.3], at: [0, 2.42, 0], color: c }, { ball: [0.3, 0.12, 0.16], at: [-0.3, 2.42, 0.62], color: c }, { ball: [0.24, 0.1, 0.14], at: [0.34, 2.4, 0.62], color: c }]
     : [{ roof: [1.7, 0.84, 1.72], at: [0, 1.24, 0], color: c }])); }
   return done(l, size, { wobble: 0.02, grain: 2, boil: 0.15, seed });
@@ -709,4 +724,125 @@ export function snowman({ size = 1, scarf = P.accent, hat = P.ink, band = P.acce
   Object.assign(head, { carrot, eyes, hat: hatM });
   root.userData.kind = 'snowman'; root.head = head; root.face = f; root.scarf = scarfM; root.tick = (t) => { f.tick(t); head.rotation.z = wave(t, 3.4, 0.05, seed); };
   root.scale.setScalar(size); return root;
+}
+
+/* ---------- festival and temple (a Himalayan festival: assets/gallery/props-festival.jpg) ---------- */
+const FLAGS5 = ['#3a62b8', '#f4efe4', '#d0412f', '#2f8a6b', '#f2c94c'];         // prayer-flag blue, white, red, green, yellow in clay tones
+// the dancer's spin, in seconds of a 2.4 s cycle: hold, the beater lifts and strikes the drum, a whole turn in a few frames with the skirt flaring, settle
+const SPIN = beats([[0, { s: 0, flare: 0, drum: 0 }], [0.9, { drum: 1 }, { move: 0.17, back: 0.3 }], [1.25, { drum: 0 }, { move: 0.17 }],
+  [1.75, { s: 1, flare: 1 }, { move: 0.42, back: 0.12, over: 0.1, settle: 0.3 }], [2.25, { flare: 0 }, { move: 0.25, back: 0 }]]);
+// dancer: living, 1.6 tall with the hat. A brocade robe that flares as it spins, a wide hat with a crown, ribbons, a hand drum
+// (arm 0) and a curved beater (arm 1). pose spin | stand. Spins in place every `every` seconds; phase is a share of a cycle (0 to 1).
+// It spins an inner group, so a turn you give the root stays. Handles: .face, .head, .arms, .body, .skirt.
+export function dancer({ robe = P.roof, trim = P.accent, apron = P.sky, crown, hat = P.ink, skin = P.skin, drum: dc = P.leaf, lead = false, pose = 'spin', phase = 0, every = 2.4, size = 1, seed = 1 } = {}) {
+  crown ??= lead ? P.accent : tone(hat, 0.15);
+  const root = new THREE.Group(), spin = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.012, grain: 4, boil: 0.45, seed }, wood = P.wood;
+  root.add(spin); spin.add(body);
+  const skirt = M([{ turn: [[0.5, 0], [0.47, 0.08], [0.34, 0.36], [0.22, 0.58], [0.18, 0.66]], soft: true, color: robe }, { ring: [0.49, 0.035], at: [0, 0.03, 0], rot: [Math.PI / 2, 0, 0], color: trim },
+    { drum: [0.44, 0.415, 0.06], at: [0, 0.18, 0], color: trim }, ...Array.from({ length: 8 }, (_, i) => { const a = i / 8 * 6.283 + 0.2; return { ball: [0.045, 0.045, 0.025], at: [Math.sin(a) * 0.455, 0.1, Math.cos(a) * 0.455], rot: [0, a, 0], color: apron }; }),
+    { box: [0.3, 0.46, 0.05], at: [0, 0.08, 0.38], rot: [-0.42, 0, 0], color: apron }, { box: [0.31, 0.06, 0.06], at: [0, 0.1, 0.4], rot: [-0.42, 0, 0], color: trim }], { ...O, wobble: 0.014 });
+  body.add(skirt);
+  body.add(M([{ drum: [0.23, 0.17, 0.34], at: [0, 0.54, 0], color: robe }, { drum: [0.235, 0.225, 0.07], at: [0, 0.58, 0], color: apron }, { ball: [0.28, 0.07, 0.26], at: [0, 0.86, 0], color: trim }], O));
+  const head = new THREE.Group(); head.position.y = 1.04; body.add(head);
+  head.add(M([{ ball: 0.17, color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.165], color: tone(skin, -0.12) },
+    { drum: [0.44, 0.44, 0.05], at: [0, 0.12, 0], color: hat }, { ring: [0.44, 0.032], at: [0, 0.145, 0], rot: [Math.PI / 2, 0, 0], color: trim },
+    { turn: [[0.16, 0], [0.13, 0.17], [0.06, 0.3], [0, 0.38]], at: [0, 0.15, 0], color: crown }, { ball: lead ? 0.07 : 0.055, at: [0, 0.53, 0], color: lead ? P.accent : trim }], { ...O, wobble: 0.008 }));
+  const f = face({ size: 0.2, gap: 0.34, cheeks: tone(P.roof, 0.45) }); f.position.set(0, -0.005, 0.165); head.add(f);
+  // ribbons hang from under the brim at the back and sides; they fly out with the skirt
+  const rib = new THREE.Group(); rib.position.y = 1.14; body.add(rib);
+  rib.add(M([Math.PI - 0.5, Math.PI + 0.5, Math.PI - 1.3, Math.PI + 1.3].map((a, k) => ({ roll: [[[Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3], [Math.sin(a) * 0.4, -0.25, Math.cos(a) * 0.4], [Math.sin(a) * 0.44, -0.6, Math.cos(a) * 0.44]], 0.032], color: [P.roof, P.sky, P.leaf, P.accent][(k + seed) % 4] })), O));
+  const arms = sides((s) => {
+    const g = new THREE.Group(); g.position.set(s * 0.22, 0.8, 0); body.add(g);
+    const H = [s * 0.21, -0.47, 0.14], held = s < 0
+      ? [{ roll: [[H, [H[0], H[1] - 0.12, H[2] + 0.03]], 0.026], color: wood }, { drum: [0.15, 0.15, 0.09], at: [H[0], H[1] - 0.27, H[2] - 0.0], rot: [Math.PI / 2, 0, 0], color: dc },
+        ...[0, 0.09].map((z) => ({ ring: [0.15, 0.028], at: [H[0], H[1] - 0.27, H[2] + z], color: trim })), { ball: [0.07, 0.07, 0.02], at: [H[0], H[1] - 0.27, H[2] + 0.095], color: P.roof }]
+      : [{ roll: [[H, [s * 0.23, -0.42, 0.34], [s * 0.17, -0.5, 0.5]], 0.022], color: wood }, { ball: 0.04, at: [s * 0.17, -0.5, 0.5], color: wood }];
+    g.add(M([{ roll: [[[0, 0, 0], [s * 0.14, -0.14, 0.06], [s * 0.2, -0.3, 0.12]], 0.065], color: robe }, { cone: [0.12, 0.16], at: [s * 0.2, -0.42, 0.13], color: trim },
+      { ball: 0.055, at: H, color: skin }, ...held], { ...O, seed: seed + 2 + s }));
+    return [g];
+  });
+  const ph = seed * 0.37 + phase, k = Math.min(1, every / 2.4);
+  root.userData.kind = 'person'; root.name = lead ? 'lead dancer' : 'dancer'; root.pose = pose;
+  root.face = f; root.head = head; root.arms = arms; root.body = body; root.skirt = skirt; root.spin = spin;
+  root.tick = (t) => {
+    f.tick(t);
+    const b = wave(t, 3.2, 0.01, ph);
+    body.position.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, 0, 0);
+    if (root.pose === 'stand') {                                                     // still, the drum held up and the beater ready
+      spin.rotation.y = 0; skirt.scale.set(1, 1, 1); rib.scale.set(1, 1, 1);
+      arms[0].rotation.set(-1.25, 0, -0.1); arms[1].rotation.set(-0.95, 0, 0.25); head.rotation.y = wave(t, 7, 0.12, ph); f.act(); return;
+    }
+    const u = (((t / every + phase) % 1) + 1) % 1 * every / k, p = SPIN(u);
+    spin.rotation.y = p.s * Math.PI * 2;
+    skirt.scale.set(1 + p.flare * 0.3, 1 - p.flare * 0.14, 1 + p.flare * 0.3); rib.scale.set(1 + p.flare * 0.45, 1 - p.flare * 0.3, 1 + p.flare * 0.45);
+    arms[0].rotation.set(-0.7 - p.drum * 0.45, 0, -0.12 - p.flare * 0.8); arms[1].rotation.set(-0.5 - p.drum * 1.0 + p.flare * 0.3, 0, 0.12 + p.flare * 0.8);
+    body.position.y = p.flare * 0.06;
+    if (p.flare > 0.4) f.act({ open: 0.6, mouth: 'o' }); else f.act();
+  };
+  root.scale.setScalar(size);
+  return root;
+}
+// horn: static, a long ochre horn with gold bands lying along +z from its mouthpiece at the origin, the bell at the far end.
+export function horn({ length = 2.3, color = tone(P.accent, -0.12), band = P.accent, size = 1 } = {}) {
+  const L = length, R = (z) => 0.045 + (0.12 - 0.045) * z / L, X = [Math.PI / 2, 0, 0];
+  const l = [{ drum: [0.06, 0.06, 0.07], at: [0, 0, -0.04], rot: X, color: band }, { drum: [0.045, 0.12, L - 0.05], at: [0, 0, 0.02], rot: X, color },
+    ...[0.15, 0.48, 0.8].map((k) => ({ ring: [R(k * L) + 0.012, 0.03], at: [0, 0, k * L], color: band })),
+    { turn: [[0.11, 0], [0.13, 0.08], [0.18, 0.16], [0.25, 0.23], [0.26, 0.27], [0.2, 0.27], [0.12, 0.22]], at: [0, 0, L - 0.08], rot: X, color: band },
+    { drum: [0.2, 0.2, 0.03], at: [0, 0, L + 0.13], rot: X, color: tone(color, -0.45) }];
+  return done(l, size, { wobble: 0.01, grain: 4, boil: 0.2 });
+}
+// prayerWheel: living, a big red-and-gold prayer wheel on an axle: the drum 1.3 tall, 1.4 to the axle's knob. It turns in clay-frame steps.
+// house: true puts it in a small open-fronted shelter (walls in `wall`, a hipped roof, a gold finial), 2.6 tall, open to +z. Handle: .wheel.
+export function prayerWheel({ size = 1, color = P.roof, band = P.accent, house: shelter = false, wall = P.wall, roof = tone(P.roof, -0.3), speed = 1.1, seed = 1 } = {}) {
+  const root = new THREE.Group(), O = { wobble: 0.015, grain: 3, boil: 0.25, seed }, wood = P.wood;
+  root.add(M([{ drum: [0.2, 0.22, 0.1], color: P.stone }, { drum: [0.06, 0.06, 1.36], color: wood }, { ball: 0.07, at: [0, 1.36, 0], color: band }], { ...O, boil: 0.1 }));
+  const wheel = M([{ drum: [0.48, 0.48, 1.0], at: [0, 0.16, 0], color }, ...[0.16, 0.62, 1.1].map((y) => ({ drum: [0.505, 0.505, 0.09], at: [0, y - 0.04, 0], color: band })),
+    { dome: [0.42, 0.12], at: [0, 1.15, 0], color: band }, ...Array.from({ length: 6 }, (_, i) => ({ ball: [0.08, 0.13, 0.04], at: [Math.sin(i * 1.047) * 0.49, 0.36, Math.cos(i * 1.047) * 0.49], rot: [0, i * 1.047, 0], color: i % 2 ? P.sky : P.leaf })),
+    ...Array.from({ length: 10 }, (_, i) => ({ ball: [0.03, 0.04, 0.02], at: [Math.sin(i * 0.628 + 0.3) * 0.485, 0.86, Math.cos(i * 0.628 + 0.3) * 0.485], rot: [0, i * 0.628 + 0.3, 0], color: band }))], O);
+  root.add(wheel);
+  if (shelter) {
+    const red = tone(roof, -0.25);
+    root.add(M([{ box: [1.9, 0.08, 1.8], at: [0, -0.02, -0.05], color: P.stone }, { box: [1.9, 1.5, 0.25], at: [0, 0, -0.85], color: wall }, ...sides((s) => [{ box: [0.25, 1.5, 1.7], at: [s * 0.85, 0, 0], color: wall }]),
+      { box: [2.0, 0.16, 1.9], at: [0, 1.5, 0], color: red }, { box: [1.7, 0.1, 0.12], at: [0, 1.34, 0.85], color: band },
+      { cone: [1.75, 0.7], sides: 4, rot: [0, Math.PI / 4, 0], at: [0, 1.62, 0], color: roof }, { turn: [[0.12, 0], [0.16, 0.1], [0.08, 0.22], [0.1, 0.3], [0.02, 0.42]], soft: true, at: [0, 2.2, 0], color: band }], { wobble: 0.02, grain: 2, boil: 0.1, seed }));
+  }
+  root.userData.kind = 'prayer wheel'; root.name = 'prayer wheel'; root.wheel = wheel;
+  root.tick = (t) => { wheel.rotation.y = Math.floor(t * 12) / 12 * speed + seed; };
+  root.scale.setScalar(size);
+  return root;
+}
+// prayerFlags: living, a sagging string of small five-colour flags from `from` to `to` (world points) that flutter in clay-frame steps.
+// One model for the string, one scatter for the flags. poles: true puts a pole under each end.
+export function prayerFlags({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.6, gap = 0.3, colors = FLAGS5, cord = tone(P.cream, -0.12), poles = false, seed = 1 } = {}) {
+  const r = rng(seed), g = new THREE.Group(), len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), n = Math.max(2, Math.floor(len / gap)), pts = [];
+  for (let i = 0; i <= n; i++) { const k = i / n; pts.push([lerp(from[0], to[0], k), lerp(from[1], to[1], k) - sag * 4 * k * (1 - k), lerp(from[2], to[2], k)]); }
+  g.add(M([{ roll: [pts, 0.016], color: cord }, ...(poles ? [from, to].map((p) => ({ drum: [0.06, 0.05, p[1] + 0.1], at: [p[0], 0, p[2]], color: P.wood })) : [])], { wobble: 0.004, boil: 0.1, welds: false }));
+  const yaw = Math.atan2(to[0] - from[0], to[2] - from[2]) - Math.PI / 2, w = Math.min(0.2, gap * 0.75);
+  const items = pts.slice(1, -1).map((p, i) => ({ at: p, rot: yaw, color: colors[i % colors.length], ph: i * 0.61 + r() * 0.4 }));
+  const flags = scatter([{ box: [w, 0.25, 0.026], at: [0, -0.26, 0], color: '#ffffff', detail: 0.5, round: 0.012 }], items, { boil: 0.35, wobble: 0.006, welds: false });
+  g.add(flags);
+  // 'YXZ': the flutter turns each flag about the string, after the yaw that lines it up with the string
+  g.tick = (t) => { const k = Math.floor(t * 12) / 12; flags.place((it) => ({ rot: [Math.sin(k * 3.1 + it.ph) * 0.35, it.rot, 0, 'YXZ'] })); };
+  g.tick(0);
+  return g;
+}
+// flagPole: living, a tall pole with a long white banner down one side that swings in steps; base at y 0.
+export function flagPole({ h = 2.9, color = tone(P.cream, 0.45), pole = tone(P.cream, 0.2), tip = P.accent, seed = 1 } = {}) {
+  const root = new THREE.Group(), banner = new THREE.Group(), O = { wobble: 0.006, grain: 5, boil: 0.15, seed }, ph = seed * 1.37;
+  root.add(M([{ dome: [0.16, 0.1], color: P.stone }, { drum: [0.045, 0.035, h], color: pole }, { cone: [0.075, 0.2], at: [0, h, 0], color: tip }], O));
+  banner.add(M([{ box: [0.32, h * 0.6, 0.028], at: [0.2, h * 0.34, 0], color, round: 0.012 }, ...[0.36, 0.64, 0.92].map((k) => ({ ring: [0.06, 0.018], at: [0, h * k, 0], rot: [Math.PI / 2, 0, 0], color: pole }))], { ...O, boil: 0.3, welds: false }));
+  root.add(banner);
+  root.userData.kind = 'flag'; root.name = 'flag pole'; root.banner = banner;
+  root.tick = (t) => { banner.rotation.y = Math.sin(Math.floor(t * 12) / 12 * 1.7 + ph) * 0.5 + 0.4; };
+  return root;
+}
+// terraces({ out, step, rise, colors, earth, floor, patch, base }): stepped fields for land(). out(x, z) is how far a point is outside
+// the flat area (0 or less inside); every `step` further out the ground steps up by `rise`. Risers are earth, fields alternate the
+// colours in patches `patch` wide. Returns { height(x, z), color(x, z) }: land({ x, z, step: 0.2, ...terraces({ out }) }).
+export function terraces({ out, step = 1.25, rise = 0.5, colors = [P.ground, tone(P.leaf, 0.2), tone(P.accent, -0.12), tone(P.ground, -0.12), tone(P.accent, 0.15)], earth = tone(P.wood, -0.1), floor = P.ground, patch = 3.1, base = 0 } = {}) {
+  const at = (x, z) => { const d = out(x, z); if (!(d > 0)) return null; const i = Math.floor(d / step); return { i, f: d / step - i }; }, n = colors.length;
+  const height = (x, z) => { const s = at(x, z); return s ? base + s.i * rise + smooth(0.78, 0.98, s.f) * rise + 0.02 : base; };
+  const color = (x, z) => { const s = at(x, z); if (!s) return floor; if (s.f > 0.76) return earth;
+    const c = Math.floor((x + 400) / patch) * 7 + Math.floor((z + 400) / patch) * 11 + s.i * 3; return colors[((c % n) + n) % n]; };
+  return { height, color };
 }

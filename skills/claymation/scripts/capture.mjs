@@ -17,7 +17,14 @@
 //                                3 shows the start, middle and end, so the action reads)
 //         check[=N]              the same frames, numbers and page errors only, no pictures
 //                                sheet, check and storyboard also print the cast (everyone with a face, by kind) and notes: heads cut
-//                                by the frame edge, frames washed out or mostly near-white
+//                                by the frame edge, frames washed out or mostly near-white, a big face turned away from the lens, and
+//                                over the WHOLE film: a cut's subject hidden behind something nearer the lens (and by what, and when).
+//                                On the set: things floating or sunk, characters inside each other, parts too thin for clay,
+//                                black, pure white or grey clay, and (when the spec has a PALETTE line) clay far from that palette
+//         turnaround[=NAME,...]  ONE JPEG: each hand-made piece alone from the front, side, back and other side, then standing beside
+//                                the kit's own person and dog, with their heights. Default: everything named or with a face of your own
+//         review                 a second opinion: the opening frame and a sheet with no labels about the brief, plus review.md,
+//                                a prompt for a fresh agent that has not seen the scene. See references/look.md
 //         compare=PHOTO@SHOT,... ONE JPEG: each reference photo beside the shot that should match it, plus both tones
 //         glb[=SEC]              the set as a 3D model (.glb) at that second; --glb '{"instances":"expand"}' passes options
 // --json prints the numbers, saved files and errors as one line of JSON instead.
@@ -30,7 +37,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { launch, ready, size, project } from './chrome.mjs';
 
-const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb'];
+const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb', 'turnaround', 'review'];
 const FLAGS = new Set(['json', 'silent']);                                                                    // flags that take no value
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
 { const k = args.indexOf('--bounce'); if (k >= 0) opt.bounce = args.splice(k, 2)[1]; }
@@ -102,6 +109,10 @@ const NOTES = `(() => {
   return cast;
 })()`;
 
+/* The deeper checks (audit-page.js): blocked subjects over the film, the set's build, turned-away faces, turnarounds */
+const AUDIT = fs.readFileSync(new URL('./audit-page.js', import.meta.url), 'utf8');
+const PALETTE = (() => { try { const m = fs.readFileSync(path.join(dir, 'scene.js'), 'utf8').match(/PALETTE[^\n]*/); return m ? [...m[0].matchAll(/#[0-9a-f]{6}\b/gi)].map((x) => x[0]) : []; } catch { return []; } })();
+
 let bad = 0, chrome = null;
 const { server, port } = await serve(dir);
 const report = { files: [], errors: [] }, log = console.log;                                                 // --json: collect instead of print
@@ -117,6 +128,7 @@ try {
   for (const kv of (opt.set ?? '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); await run(`__clay.set('${k}', ${v !== '0'})`); }
   if (opt.run) await run(opt.run);
   if (opt.final) await run(`import(new URL('lib/clay-final.js', location.href).href).then((m) => { return m.useFinal(__clay, { samples: ${+opt.final}${opt.bounce != null ? ', bounce: ' + (+opt.bounce) : ''} }).then(() => 1); })`);
+  await run(AUDIT);
   const nums = await run('__clay.measure()'); Object.assign(report, { buildMs: await run('__clay.buildMs') }, nums);   // kept for --json
   console.log('built in', report.buildMs, 'ms', JSON.stringify(nums));
   const tag = opt.name ? opt.name + '-' : opt.shot ? opt.shot + '-' : '';   // --shot hero writes hero-still-0.jpg, so stills of different shots do not overwrite each other
@@ -127,7 +139,7 @@ try {
   };
   const home = `__clay.use(${opt.shot ? `'${opt.shot}'` : "__clay.hasFilm ? 'film' : Object.keys(__clay.shots)[0]"})`, startMood = await run('__clay.moodName');   // each job starts from the opening camera and mood
   /* sheet and check: every named shot at 2 s, then N moments of the film, in one grid about 1600 px on the long side */
-  const sheet = async (draw, moments, board, per = 1) => {
+  const sheet = async (draw, moments, board, per = 1, file, plain) => {      // plain: frames labelled 1, 2, 3, so shot names do not give the subject away
     const names = await run('Object.keys(__clay.shots)'), film = await run('__clay.hasFilm'), dur = await run('__clay.duration');
     const cam = film ? 'film' : opt.shot ?? names[0], F = names.map((n) => ({ label: n, cam: n, t: 2, shot: n }));
     const cuts = board && film ? await run('__clay.cuts') : null, sec = (x) => Math.round(x * 10) / 10;
@@ -143,6 +155,7 @@ try {
       });
     }
     else for (let k = 0; k < moments; k++) { const t = Math.round(dur * (k + 0.5) / moments * 10) / 10; F.push({ label: `${film ? 'film' : cam} ${t}s`, cam, t }); }
+    if (plain) F.forEach((f, i) => { f.label = String(i + 1); });
     let L = { cw: 0 };
     for (let cols = 1, gap = 6; cols <= F.length; cols++) {
       // the column count that gives the biggest cells, within 1600 px and 1.15 MP (what an image reader keeps anyway)
@@ -163,7 +176,7 @@ try {
       F.forEach((f, i) => {
         __clay.seek(f.t); __clay.use(f.cam); __clay.seek(f.t);
         const m = __clay.measure(), shot = f.shot || (__clay.hasFilm && __clay.cuts.find((c) => f.t >= c.from && f.t < c.from + c.seconds)?.shot) || '';
-        const note = () => { const n = __notes.frame(shot, m); if (n.length) notes.push({ frame: f.label, notes: n }); };
+        const note = () => { const n = __notes.frame(shot, m).concat(__audit.away()); if (n.length) notes.push({ frame: f.label, notes: n }); };
         if (!L.draw) { note(); nums.push({ frame: f.label, brightness: m.brightness, saturation: m.saturation, blownPct: m.blownPct, hueFamilies: m.hueFamilies }); return; }
         const x = L.gap + (i % L.cols) * (L.cw + L.gap), y = L.gap + Math.floor(i / L.cols) * (L.ch + L.gap), tw = g.measureText(f.label).width;
         g.drawImage(__clay.renderer.domElement, x, y, L.cw, L.ch);
@@ -175,14 +188,19 @@ try {
       while (d.length * 0.75 > 340000 && q > 0.45) d = cv.toDataURL('image/jpeg', q -= 0.08);   // stay under about 350 KB
       return { d, q, notes };
     })()`);
+    const dur2 = await run('__clay.duration'), t0 = Date.now();
+    const deep = await run(`(() => ({ blocked: __audit.blocked(${W}, ${H}), build: __audit.build(${JSON.stringify(PALETTE)}, [${[0.1, 0.5, 0.85].map((k) => Math.round(dur2 * k * 100) / 100)}]) }))()`);
     await run(home);
+    if (deep.blocked.length) r.notes.push({ frame: film ? 'the film' : 'the shots', notes: deep.blocked });
+    if (deep.build.length) r.notes.push({ frame: 'the set', notes: deep.build });
+    report.deepMs = Date.now() - t0;
     report.notes = r.notes;
     const same = new Map();                                                                  // the same note on several frames prints once, with every frame it is on
     for (const x of r.notes) for (const n of x.notes) { const k = n.replace(/\d+%/g, '').replace(/saturation [\d.]+/, 'saturation'); if (!same.has(k)) same.set(k, { n, frames: [] }); same.get(k).frames.push(x.frame.replace(/\s+/g, ' ')); }
     for (const { n, frames } of same.values()) console.log('note', frames.length > 3 ? frames.slice(0, 3).join(', ') + ` and ${frames.length - 3} more` : frames.join(', '), '·', n);
-    if (!r.notes.length) console.log('note', 'nothing to flag: no heads cut by the frame, no washed-out frames');
+    if (!r.notes.length) console.log('note', 'nothing to flag: no heads cut or faces turned away, no washed-out frames, no subject hidden in any cut, nothing floating, sunk, too thin or off-colour');
     if (!draw) { report.check = r.nums; r.nums.forEach((m) => console.log('check', JSON.stringify(m))); return; }
-    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`), b = Buffer.from(r.d.split(',')[1], 'base64');
+    const f = file ?? (outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`)), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
   };
   /* motion: every clay frame of a short stretch side by side, and what each moving thing did frame by frame.
@@ -314,6 +332,27 @@ try {
     fs.writeFileSync(f, await pull('__glb')); report.glb = await run('__glbStats');
     console.log('saved', f, (n / 1e6).toFixed(2) + ' MB', JSON.stringify(report.glb));
   };
+  /* turnaround: each hand-made piece from four sides, then beside the kit's person and dog */
+  const turnaround = async (names) => {
+    const r = await run(`__audit.turn(${JSON.stringify(names)}, ${W}, ${H}, ${Number(opt.t ?? 2)})`);
+    await run(home);
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}turnaround-${opt.size}.jpg`);
+    fs.writeFileSync(f, Buffer.from(r.d.split(',')[1], 'base64')); console.log('saved', f, `${r.w}x${r.h}`);
+    report.turnaround = r.report;
+    for (const x of r.report) console.log('turnaround', `${x.name} at ${x.at.join(', ')}: ${x.tall} tall, ${x.wide} wide. The kit's person is ${x.person} tall and its dog ${x.dog}`);
+    console.log('turnaround', 'look for: a hollow or flat back, a face or arm on the wrong side, parts floating free of the body, and a size, eye or thumbprint style that does not match the kit beside it');
+  };
+  /* review: what a fresh agent needs for a second opinion, and nothing about the brief */
+  const review = async () => {
+    const dirR = path.join(out, 'review'); fs.mkdirSync(dirR, { recursive: true });
+    const first = path.join(dirR, 'first-frame.jpg'), sh = path.join(dirR, 'sheet.jpg');
+    const b = await run(`(${home}, __clay.seek(0.05), __clay.renderer.domElement.toDataURL('image/jpeg', 0.9))`);
+    fs.writeFileSync(first, Buffer.from(b.split(',')[1], 'base64')); console.log('saved', first);
+    await sheet(true, 4, false, 1, sh, true);
+    const prompt = fs.readFileSync(new URL('../references/review-prompt.md', import.meta.url), 'utf8').replaceAll('{FIRST}', first).replaceAll('{SHEET}', sh);
+    const md = path.join(dirR, 'review.md'); fs.writeFileSync(md, prompt); console.log('saved', md);
+    console.log('review', 'give a fresh agent ONLY review.md (it names the two pictures). Do not tell it the subject or show it scene.js. Then compare its answer with SUBJECT, ICONS and HERO in the spec');
+  };
   for (const job of jobs) {
     const [kind, v] = job.split('=');
     if (kind === 'still') for (const t of (v ?? '0').split(',')) await still(`still-${t}`, Number(t));
@@ -344,6 +383,8 @@ try {
     else if (kind === 'motion') { const [sec = 1, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number); await motion(sec, from); }
     else if (kind === 'compare') await compare(v);
     else if (kind === 'glb') await glb(Number(v ?? 0));
+    else if (kind === 'turnaround') await turnaround((v ?? '').split(',').filter(Boolean));
+    else if (kind === 'review') await review();
   }
   report.errors = [...new Set(errors)].map((e) => String(e).slice(0, 900));
   if (errors.length) { bad = 1; console.error('page errors:\n' + report.errors.slice(0, 3).join('\n')); }
