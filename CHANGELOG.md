@@ -1,11 +1,17 @@
 # Changes
 
-## Unreleased
+## 0.9.0 (2026-12-13)
+
+An agent no longer needs the user's photos to get a real place right.
 
 - `refs.mjs` finds reference photos when the user gave none: it searches Wikimedia Commons and Openverse (no key),
   makes one numbered contact sheet with source and license on each, and `--keep 3,7` saves the chosen ones to `refs/`
   with a `CREDITS.md`, ready for `palette.mjs` and `compare`. Step 1 of SKILL.md says when to use it (anything real
   a stranger could check) and when not to (invented subjects, the user's own place, pet or product).
+- Tested by building a Himalayan temple-fortress festival from found photos alone. That run fixed three things:
+  Openverse copies of Commons photos (which often fail to load) are skipped, kept photos are named by title so a
+  second search cannot overwrite one, and a search that finds nothing says to try plainer words.
+- The live demo runs on this version.
 
 ## 0.8.1 (2026-12-12)
 

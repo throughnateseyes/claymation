@@ -1203,17 +1203,17 @@ function createStage(canvas, settings = {}) {
     shotLens = s.lens ?? 0; shotBlur = s.blur ?? 1;
     const e = lerp(k, easeInOut(k), 0.5);
     jig.pos.copy(v(s.pos)); jig.tgt.copy(v(s.tgt));
-    const a = W / H;
+    const a = W / H, tf = a < 1 ? lin(1, 0.5625, a) : 0, p = s.tall ?? {};
     if (a < 1) {                                                                       // a tall frame: its own aim, and step back so the set still fits
-      const p = s.tall ?? {}, f = lin(1, 0.5625, a);
-      if (p.pos) jig.pos.lerp(v(p.pos), f);
-      if (p.tgt) jig.tgt.lerp(v(p.tgt), f);
-      jig.pos.sub(jig.tgt).multiplyScalar(lerp(1, p.back ?? (p.pos ? 1 : 1.2), f)).add(jig.tgt);
+      if (p.pos) jig.pos.lerp(v(p.pos), tf);
+      if (p.tgt) jig.tgt.lerp(v(p.tgt), tf);
+      jig.pos.sub(jig.tgt).multiplyScalar(lerp(1, p.back ?? (p.pos ? 1 : 1.2), tf)).add(jig.tgt);
     }
     if (s.to) { jig.pos.add(v(s.to.pos ?? s.pos).sub(v(s.pos)).multiplyScalar(e)); jig.tgt.add(v(s.to.tgt ?? s.tgt).sub(v(s.tgt)).multiplyScalar(e)); }
     if (look.flicker) jig.pos.addScalar((hash3(Math.floor(t * o.fps), 1, 4, 2) - 0.5) * 0.0006 * jig.pos.distanceTo(jig.tgt));   // someone bumped the tripod
     camera.position.copy(jig.pos); camera.lookAt(jig.tgt); controls.target.copy(jig.tgt);
     stage.focusAt = s.focus ? v(s.focus) : jig.tgt.clone();
+    if (tf && p.focus) stage.focusAt.lerp(v(p.focus), tf);                            // a tall frame can focus somewhere else (an over-the-shoulder: the far face)
     if (s.move || s.roll) {                                                            // moves from clay-cameras.js: orbit, crane, follow, rack focus...
       const rig = { pos: jig.pos, tgt: jig.tgt, focus: stage.focusAt };
       for (const m of [].concat(s.move ?? [])) m(k, t, rig, stage);
@@ -1272,7 +1272,7 @@ function createStage(canvas, settings = {}) {
     tick(fn) { ticks.push(fn); },
     // lamp({ at, color, power, reach, by }): a real light. Glowing lumps shine but do not light their neighbours; this does. At most about 6.
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
-    // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back? } })
+    // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back?, focus? } })
     shot(name, s) { shots[name] = { name, ...s }; cam.name ??= name; return stage; },
     // also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping
@@ -1891,7 +1891,7 @@ function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.woo
     body.add(u);
   }
   const mv = mover(root, path, every, phase), ph = seed * 0.37 + phase;
-  root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
+  root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
   // Acting. Call these after tick(t); each is pure in t, so the film can be seeked.
   root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(0, -0.06, 0.06); return obj; };                       // put something in a hand
   root.handAt = (i = 1) => { root.updateWorldMatrix(true, true); return hands[i].getWorldPosition(new THREE.Vector3()).toArray(); };   // where that hand is now: a toss starts here
@@ -1955,7 +1955,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   const tail = new THREE.Group(); tail.position.set(...c.tailAt); tail.add(M(c.tail, O)); inner.add(tail);
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
   tail.rotation.order = 'YXZ';
-  root.pose = pose; root.face = f; root.head = head; root.tail = tail;
+  root.userData.kind = c.kind; root.pose = pose; root.face = f; root.head = head; root.tail = tail;
   root.tick = (t) => {
     f.tick(t);
     const p = root.pose, b = wave(t, p === 'sleep' ? 3.6 : 2.2, 0.02, ph);
@@ -1984,7 +1984,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
 function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32), pose = 'sit', size = 1, seed = 2, sleepy = false, path, every = 10, phase = 0 } = {}) {
   const pink = tone(P.roof, 0.35), stripe = (z) => { const k = Math.sqrt(1 - (z / 0.31) ** 2); return { roll: [[-1.2, -0.6, 0, 0.6, 1.2].map((a) => [Math.sin(a) * 0.195 * k, 0.29 + Math.cos(a) * 0.165 * k, z]), 0.026], color: stripes }; };
   return beast({
-    hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, tailAt: [0, 0.3, -0.29], tailUp: -0.3,
+    kind: 'cat', hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, tailAt: [0, 0.3, -0.29], tailUp: -0.3,
     body: [{ ball: [0.19, 0.16, 0.31], at: [0, 0.29, 0], color: fur }, { ball: [0.13, 0.11, 0.09], at: [0, 0.27, 0.21], color: belly }, { ball: [0.14, 0.07, 0.22], at: [0, 0.17, 0.02], color: belly }, ...(stripes ? [-0.12, 0, 0.12].map(stripe) : [])],
     headL: [{ ball: [0.17, 0.15, 0.15], color: fur }, ...sides((s) => [{ cone: [0.075, 0.14], at: [s * 0.1, 0.08, -0.01], rot: [0, 0, -s * 0.35], color: fur }, { cone: [0.045, 0.1], at: [s * 0.1, 0.09, 0.02], rot: [0, 0, -s * 0.35], color: pink },
       { ball: [0.055, 0.045, 0.045], at: [s * 0.04, -0.055, 0.12], color: belly }]), { ball: [0.03, 0.022, 0.02], at: [0, -0.012, 0.152], color: pink }, ...(stripes ? [{ roll: [[[0, 0.1, 0.11], [0, 0.15, 0]], 0.022], color: stripes }] : [])],
@@ -1996,7 +1996,7 @@ function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32), pose
 // dog: pose stand | sit | walk | wag | sleep. About 0.8 long. patch: colour of a patch on its back.
 function dog({ fur = tone(P.wood, 0.3), ears = tone(P.wood, -0.15), patch = tone(P.wood, -0.1), belly = P.cream, pose = 'stand', size = 1, seed = 3, path, every = 10, phase = 0 } = {}) {
   return beast({
-    hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
+    kind: 'dog', hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
     body: [{ ball: [0.2, 0.18, 0.33], at: [0, 0.34, 0], color: fur }, { ball: [0.13, 0.11, 0.1], at: [0, 0.32, 0.23], color: belly }, ...(patch ? [{ ball: [0.13, 0.1, 0.15], at: [0.08, 0.43, -0.06], rot: [0, 0, -0.4], color: patch }] : [])],
     headL: [{ ball: [0.17, 0.16, 0.16], color: fur }, { ball: [0.1, 0.08, 0.11], at: [0, -0.05, 0.13], color: belly }, { ball: [0.045, 0.035, 0.03], at: [0, -0.005, 0.235], color: P.ink },
       ...sides((s) => [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }]), { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: tone(P.roof, 0.35) }],
@@ -2190,7 +2190,7 @@ function snowman({ size = 1, scarf = P.accent, hat = P.ink, band = P.accent, col
   const hatM = hat ? M([{ drum: [0.24, 0.24, 0.035], color: hat }, { drum: [0.15, 0.17, 0.26], at: [0, 0.02, 0], color: hat }, { drum: [0.18, 0.186, 0.07], at: [0, 0.045, 0], color: band }], { wobble: 0.008, grain: 5, boil: 0.3 }) : null;
   if (hatM) { hatM.position.y = 0.16; hatM.rotation.z = -0.12; head.add(hatM); }
   Object.assign(head, { carrot, eyes, hat: hatM });
-  root.head = head; root.face = f; root.scarf = scarfM; root.tick = (t) => { f.tick(t); head.rotation.z = wave(t, 3.4, 0.05, seed); };
+  root.userData.kind = 'snowman'; root.head = head; root.face = f; root.scarf = scarfM; root.tick = (t) => { f.tick(t); head.rotation.z = wave(t, 3.4, 0.05, seed); };
   root.scale.setScalar(size); return root;
 }
 
@@ -3045,7 +3045,7 @@ function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, len
     const D = Math.max(near, Math.min(fitDistance(tb, tc, dir, th, tv, fill).d, near + (w + h) * back));   // the target fits, but the shoulder stays big
     return { pos: r(tc.clone().addScaledVector(dir, D).addScaledVector(UP, h * 0.08)), tgt: r(tc.clone().lerp(S, 0.12)) };
   };
-  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1 }, ...(lens ? { lens } : {}), ...extra };
+  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1, focus: r(tc) }, ...(lens ? { lens } : {}), ...extra };
 }
 
 /* ---------- moves: shot.move = one move or a list. Each gets (k 0..1 through the shot, t, rig {pos, tgt, focus}, stage) ---------- */
@@ -3568,7 +3568,7 @@ function scene(stage) {
   const face = (from, to) => { const a = rel(...from), b = rel(...to); return Math.atan2(b[0] - a[0], b[1] - a[1]); };
   const pC = [0.98, 0.02], pD = [-0.98, 0.02], AIM = [0, 0.8];              // beside the snowman, turned three-quarters to the lens: what they carry is in front of its stick arms and clear of its body
   const kC = kid(rel(...pC), face(pC, AIM), '#23875d', RED, 'none', 7), kD = kid(rel(...pD), face(pD, AIM), GOLD, '#4a7fd8', 'bob', 9);
-  const pE = [-6.7, 0.6], kE = kid(pE, 1.2, '#c9744f', '#23875d', 'none', 11), roll = stage.add(sb(0.3));
+  const pE = [-7.45, -0.55], yE = 1.2 + Math.PI, kE = kid(pE, yE, '#c9744f', '#23875d', 'none', 11), roll = stage.add(sb(0.3));
   kC.name = 'kid C'; kD.name = 'kid D'; kE.name = 'kid E'; sm.name = 'snowman'; roll.name = 'rolled ball';
   // C lifts the head and tosses it at 0.8; D places the carrot (arm 0) and tosses the hat (arm 1) at 3.4. Each arm is up and settled before its toss.
   const actC = beats([[0, { lift: 0.45, squash: 0, mouth: 'smile' }], [0.5, { squash: 0.14 }, { move: 0.17, back: 0, over: 0 }],
@@ -3607,8 +3607,8 @@ function scene(stage) {
     hat.visible = true; hat.scale.setScalar(1); hat.position.set(...(u < 3.4 ? held(kD, head, 1, 0.1) : hop(hatUp, HAT, hk, 0.18)));
     hat.rotation.set(0.35 * (1 - hk), 0, -0.12 * hk); squash(hat, 0.2 * bump(3.72, 3.76, 3.8, 4.0, u));
     // the third kid rolls a new ball back and forth
-    const e = actE(t % 5), ex = e.x; kE.position.set(pE[0] + ex * Math.sin(1.2), 0, pE[1] + ex * Math.cos(1.2)); kE.strike({ lean: e.lean, lift: 0.4 });
-    roll.position.set(kE.position.x + Math.sin(1.2) * 0.55, 0.28, kE.position.z + Math.cos(1.2) * 0.55); roll.rotation.x = ex * 3.2;
+    const e = actE(t % 5), ex = e.x; kE.position.set(pE[0] + ex * Math.sin(yE), 0, pE[1] + ex * Math.cos(yE)); kE.strike({ lean: e.lean, lift: 0.4 });
+    roll.position.set(kE.position.x + Math.sin(yE) * 0.55, 0.28, kE.position.z + Math.cos(yE) * 0.55); roll.rotation.set(ex / 0.3, yE, 0, 'YXZ');   // turns as far as it rolls
   });
 
   // ---- falling snow (the kit keeps it off the lens), cameras. No sound: the music goes on in the edit
@@ -4428,7 +4428,7 @@ const { mount } = m0;
 const { panel } = m6;
 const scene = m8.default;const { settings } = m8;
 const stage = await mount(document.getElementById('stage'), scene, settings);
-panel(stage, { extra: (el) => { const b = el('button', { type: 'button', textContent: 'Get the skill' }); b.onclick = () => open('https://github.com/throughnateseyes/claymation', '_blank', 'noopener'); return b; } });
+panel(stage);
 
 </script>
 </body>
