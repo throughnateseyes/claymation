@@ -71,8 +71,9 @@ const NOTES = `(() => {
       const c = b.getCenter(new T.Vector3()), hy = (b.max.y - b.min.y) / 2, ta = c.clone().setY(c.y + hy).project(cam), tb = c.clone().setY(c.y - hy).project(cam);
       const tall = Math.abs(ta.y - tb.y) / 2;                                                // the head's height on screen, as a share of the frame's (the box's corners overstate it)
       if (behind || tall < 0.06) continue;                                                   // behind the lens, or too small to matter
+      if (__clay.focusAt && cam.position.distanceTo(c) < 0.7 * cam.position.distanceTo(__clay.focusAt)) continue;   // a soft shoulder well in front of the focus: an over-the-shoulder, cut on purpose
       const ix = Math.max(0, Math.min(1, x1) - Math.max(-1, x0)), iy = Math.max(0, Math.min(1, y1) - Math.max(-1, y0)), seen = ix * iy / ((x1 - x0) * (y1 - y0));
-      // heads running off the bottom (over the shoulder) or the sides of a crowd are fine; a head sliced by the top, or a big face sliced at the side, is not
+      // heads running off the bottom or the sides of a crowd are fine; a head sliced by the top, or a big face sliced at the side, is not
       if (seen > 0.04 && seen < 0.85 && (y1 > 1 || (tall > 0.2 && (x0 < -1 || x1 > 1)))) {
         const e = [y1 > 1 && 'top', y0 < -1 && 'bottom', x0 < -1 && 'left', x1 > 1 && 'right'].filter(Boolean).join(' and ');
         b.getCenter(v);

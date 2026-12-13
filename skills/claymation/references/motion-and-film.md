@@ -118,7 +118,8 @@ and the old `pos`, `tgt`, `focus`, `to` (a straight slow move), `tall` still wor
   the width, and the camera tips down until the bottom of the frame lands on the set, not past its edge. When that is
   still too small, give the tall version its own framing: `frame(stage, [a, b], { fill: 0.7, tall: { fill: 1.15, from: 'front-right', aim: [0, -0.25] } })`,
   or borrow another shot's: `{ ...frame(...), tall: overShoulder(stage, a, b).tall }`. Two people facing each other
-  read best in 9:16 over one's shoulder. If the film will be tall, look at `sheet --size reel` as soon as the hero is built.
+  read best in 9:16 over one's shoulder; that `tall` brings its own `focus`, on the far face, so the near shoulder goes
+  soft. Any `tall` can set `focus: [x, y, z]`. If the film will be tall, look at `sheet --size reel` as soon as the hero is built.
 - Most shots hold still. A move is slow and small: under 15% of the distance, under 30 degrees.
 - Cut on movement: into or out of a move, or as something in the frame moves. Wide 4 to 5 s, close 2 to 4, detail 2.
 - Never two high angles or two moves in a row. End on a move and cut back to the wide, so the film loops.

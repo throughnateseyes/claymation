@@ -145,7 +145,7 @@ export default function scene(stage) {
   const face = (from, to) => { const a = rel(...from), b = rel(...to); return Math.atan2(b[0] - a[0], b[1] - a[1]); };
   const pC = [0.98, 0.02], pD = [-0.98, 0.02], AIM = [0, 0.8];              // beside the snowman, turned three-quarters to the lens: what they carry is in front of its stick arms and clear of its body
   const kC = kid(rel(...pC), face(pC, AIM), '#23875d', RED, 'none', 7), kD = kid(rel(...pD), face(pD, AIM), GOLD, '#4a7fd8', 'bob', 9);
-  const pE = [-6.7, 0.6], kE = kid(pE, 1.2, '#c9744f', '#23875d', 'none', 11), roll = stage.add(sb(0.3));
+  const pE = [-7.45, -0.55], yE = 1.2 + Math.PI, kE = kid(pE, yE, '#c9744f', '#23875d', 'none', 11), roll = stage.add(sb(0.3));
   kC.name = 'kid C'; kD.name = 'kid D'; kE.name = 'kid E'; sm.name = 'snowman'; roll.name = 'rolled ball';
   // C lifts the head and tosses it at 0.8; D places the carrot (arm 0) and tosses the hat (arm 1) at 3.4. Each arm is up and settled before its toss.
   const actC = beats([[0, { lift: 0.45, squash: 0, mouth: 'smile' }], [0.5, { squash: 0.14 }, { move: 0.17, back: 0, over: 0 }],
@@ -184,8 +184,8 @@ export default function scene(stage) {
     hat.visible = true; hat.scale.setScalar(1); hat.position.set(...(u < 3.4 ? held(kD, head, 1, 0.1) : hop(hatUp, HAT, hk, 0.18)));
     hat.rotation.set(0.35 * (1 - hk), 0, -0.12 * hk); squash(hat, 0.2 * bump(3.72, 3.76, 3.8, 4.0, u));
     // the third kid rolls a new ball back and forth
-    const e = actE(t % 5), ex = e.x; kE.position.set(pE[0] + ex * Math.sin(1.2), 0, pE[1] + ex * Math.cos(1.2)); kE.strike({ lean: e.lean, lift: 0.4 });
-    roll.position.set(kE.position.x + Math.sin(1.2) * 0.55, 0.28, kE.position.z + Math.cos(1.2) * 0.55); roll.rotation.x = ex * 3.2;
+    const e = actE(t % 5), ex = e.x; kE.position.set(pE[0] + ex * Math.sin(yE), 0, pE[1] + ex * Math.cos(yE)); kE.strike({ lean: e.lean, lift: 0.4 });
+    roll.position.set(kE.position.x + Math.sin(yE) * 0.55, 0.28, kE.position.z + Math.cos(yE) * 0.55); roll.rotation.set(ex / 0.3, yE, 0, 'YXZ');   // turns as far as it rolls
   });
 
   // ---- falling snow (the kit keeps it off the lens), cameras. No sound: the music goes on in the edit

@@ -53,7 +53,7 @@ export default function scene(stage) {
 
   stage.shot('wide', { pos: [2.6, 3.0, 7.4], tgt: [-0.4, 0.9, -0.8], focus: [-0.4, 0.8, -0.2], to: { pos: [2.2, 2.9, 7.0] }, seconds: 5 });
   stage.shot('tea', { pos: [0.2, 1.3, 2.4], tgt: [-1.3, 0.85, -0.8], focus: [-1.35, 0.95, -1.05] });
-  stage.shot('cat', { pos: [2.4, 0.5, 2.8], tgt: [1.1, 0.25, 0.9], focus: [1.15, 0.3, 1.0] });
+  stage.shot('cat', { pos: [2.5, 0.62, 3.0], tgt: [1.0, 0.42, 0.75], focus: [1.15, 0.3, 1.0] });
   tabletop(stage, { clutter: 0.6 });                                   // the desk it sits on: after the shots, before the film
   stage.film([{ shot: 'wide', seconds: 4 }, { shot: 'tea', seconds: 3.5 }, { shot: 'cat', seconds: 2.5 }, { shot: 'bts', seconds: 3 }]);
 }

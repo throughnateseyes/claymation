@@ -802,17 +802,17 @@ export function createStage(canvas, settings = {}) {
     shotLens = s.lens ?? 0; shotBlur = s.blur ?? 1;
     const e = lerp(k, easeInOut(k), 0.5);
     jig.pos.copy(v(s.pos)); jig.tgt.copy(v(s.tgt));
-    const a = W / H;
+    const a = W / H, tf = a < 1 ? lin(1, 0.5625, a) : 0, p = s.tall ?? {};
     if (a < 1) {                                                                       // a tall frame: its own aim, and step back so the set still fits
-      const p = s.tall ?? {}, f = lin(1, 0.5625, a);
-      if (p.pos) jig.pos.lerp(v(p.pos), f);
-      if (p.tgt) jig.tgt.lerp(v(p.tgt), f);
-      jig.pos.sub(jig.tgt).multiplyScalar(lerp(1, p.back ?? (p.pos ? 1 : 1.2), f)).add(jig.tgt);
+      if (p.pos) jig.pos.lerp(v(p.pos), tf);
+      if (p.tgt) jig.tgt.lerp(v(p.tgt), tf);
+      jig.pos.sub(jig.tgt).multiplyScalar(lerp(1, p.back ?? (p.pos ? 1 : 1.2), tf)).add(jig.tgt);
     }
     if (s.to) { jig.pos.add(v(s.to.pos ?? s.pos).sub(v(s.pos)).multiplyScalar(e)); jig.tgt.add(v(s.to.tgt ?? s.tgt).sub(v(s.tgt)).multiplyScalar(e)); }
     if (look.flicker) jig.pos.addScalar((hash3(Math.floor(t * o.fps), 1, 4, 2) - 0.5) * 0.0006 * jig.pos.distanceTo(jig.tgt));   // someone bumped the tripod
     camera.position.copy(jig.pos); camera.lookAt(jig.tgt); controls.target.copy(jig.tgt);
     stage.focusAt = s.focus ? v(s.focus) : jig.tgt.clone();
+    if (tf && p.focus) stage.focusAt.lerp(v(p.focus), tf);                            // a tall frame can focus somewhere else (an over-the-shoulder: the far face)
     if (s.move || s.roll) {                                                            // moves from clay-cameras.js: orbit, crane, follow, rack focus...
       const rig = { pos: jig.pos, tgt: jig.tgt, focus: stage.focusAt };
       for (const m of [].concat(s.move ?? [])) m(k, t, rig, stage);
@@ -871,7 +871,7 @@ export function createStage(canvas, settings = {}) {
     tick(fn) { ticks.push(fn); },
     // lamp({ at, color, power, reach, by }): a real light. Glowing lumps shine but do not light their neighbours; this does. At most about 6.
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
-    // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back? } })
+    // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back?, focus? } })
     shot(name, s) { shots[name] = { name, ...s }; cam.name ??= name; return stage; },
     // also: move (one or a list from clay-cameras.js), lens (degrees), blur (x the stage's), roll (degrees)
     // film([{ shot: 'wide', seconds: 4 }, ...]): hard cuts between shots, looping

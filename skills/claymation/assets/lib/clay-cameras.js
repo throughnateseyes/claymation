@@ -142,7 +142,7 @@ export function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.
     const D = Math.max(near, Math.min(fitDistance(tb, tc, dir, th, tv, fill).d, near + (w + h) * back));   // the target fits, but the shoulder stays big
     return { pos: r(tc.clone().addScaledVector(dir, D).addScaledVector(UP, h * 0.08)), tgt: r(tc.clone().lerp(S, 0.12)) };
   };
-  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1 }, ...(lens ? { lens } : {}), ...extra };
+  return { ...make(16 / 9), focus: r(tc), tall: { ...make(9 / 16), back: 1, focus: r(tc) }, ...(lens ? { lens } : {}), ...extra };
 }
 
 /* ---------- moves: shot.move = one move or a list. Each gets (k 0..1 through the shot, t, rig {pos, tgt, focus}, stage) ---------- */

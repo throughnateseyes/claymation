@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.8.0"
+  version: "0.8.1"
 ---
 
 # Claymation
@@ -177,7 +177,7 @@ node <this skill>/scripts/capture.mjs my-scene compare=refs/a.jpg@wide     # wit
 `check`, `sheet` and `storyboard` also print two kinds of line. `cast` counts everyone with a face by kind (`14 dogs,
 49 people`): hold it against CAST and every creature the brief names. `note` lines name what a stranger would spot:
 a head cut by the top of the frame (fix it unless it is soft, far behind the subject), a big face sliced at the side, a set that is mostly near-white, a
-washed-out frame. Each is a lead to look at, not a verdict: a crowd running off the side of a wide is fine.
+washed-out frame. A soft shoulder well in front of the focus (an over-the-shoulder) is left out on purpose. Each is a lead to look at, not a verdict: a crowd running off the side of a wide is fine.
 
 Look at the sheet, not at a pile of stills, next to the closest picture in `references/gallery.md`. Ask, in this order:
 

@@ -1,5 +1,32 @@
 # Changes
 
+## 0.8.1 (2026-12-12)
+
+From building a Dolores Park scene (a hillside of people and dogs, the city behind) and asking what a stranger would
+notice before posting it:
+
+**Checks that catch what a stranger would notice**
+- `check`, `sheet` and `storyboard` print a `cast` line: everyone with a face, by kind (`14 dogs, 49 people`), to
+  hold against the brief. `person`, `dog`, `cat` and `snowman` tag their kind in `userData.kind`.
+- They also print `note` lines: a head cut by the top of the frame, a big face sliced at the side, a set that is
+  mostly near-white (measured without the sky), a washed-out frame. The same note on several frames prints once.
+  Crowds running off the side of a wide, and a soft shoulder in front of the focus (an over-the-shoulder), are left out.
+- New job `compare=photo.jpg@shot,...`: each reference photo beside the shot that should match it, in one picture,
+  with the brightness and saturation of both.
+
+**Lessons in the instructions**
+- `SKILL.md`: always ask where the film will be posted (with no answer, make the wide film and a Reel); a CAST line
+  in the spec; anyone near the lens is a real `person()` or animal with arms and a face; crowds of buildings get real
+  colours, not pastels; read the cast and notes when judging; the place must read from its ground.
+- `references/photos.md`: keep photos in `refs/`; shoot ground that falls away from on the slope; use `compare`.
+
+**Fixes the new checks found**
+- The `room` starter's `cat` shot cut off the head of the person behind; it now shows her whole head.
+- The Christmas square demo: kid E, rolling a snowball, was sliced by the left edge of the snowman shot. The kid now
+  plays further along the square, clear of that shot in both 16:9 and 9:16, and the ball turns as far as it rolls.
+- A `tall` framing can set its own `focus`, and `overShoulder()`'s tall framing focuses on the far face, so the near
+  shoulder goes soft in a Reel (it used to keep the wide shot's focus).
+
 ## 0.8.0 (2026-12-12)
 
 **The Director**
