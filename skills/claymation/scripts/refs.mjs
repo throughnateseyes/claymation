@@ -43,7 +43,9 @@ if (keep) {
       const res = await get(r.big, 'raw'), type = res.headers.get('content-type') ?? '';
       const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[type.split(';')[0]];
       if (!ext) throw new Error(`it is ${type || 'not an image'}`);
-      const name = `found-${String(n).padStart(2, '0')}${ext}`;
+      const slug = r.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'found';
+      let name = slug + ext;
+      for (let k = 2; fs.existsSync(path.join(refs, name)); k++) name = `${slug}-${k}${ext}`;   // a later search numbers from 1 again
       fs.writeFileSync(path.join(refs, name), Buffer.from(await res.arrayBuffer()));
       fs.appendFileSync(credits, `- ${name}: "${r.title}" by ${r.author || 'unknown'}, ${r.license}, ${r.source}. ${r.page}\n`);
       saved.push(path.join(refs, name));
@@ -75,7 +77,8 @@ async function openverse(q) {
   u.searchParams.set('q', q); u.searchParams.set('page_size', String(per * 2)); u.searchParams.set('mature', 'false');
   const res = (await get(u)).results ?? [];
   const lic = (r) => (['cc0', 'pdm'].includes(r.license) ? r.license.toUpperCase() : `CC ${r.license.toUpperCase()} ${r.license_version ?? ''}`.trim());
-  return res.filter((r) => !r.width || Math.max(r.width, r.height) / Math.min(r.width, r.height) < 3.2).slice(0, per).map((r) => ({
+  return res.filter((r) => (only === 'openverse' || r.source !== 'wikimedia')   // Commons is searched directly; Openverse's copies often fail to load
+    && (!r.width || Math.max(r.width, r.height) / Math.min(r.width, r.height) < 3.2)).slice(0, per).map((r) => ({
     source: `Openverse (${r.source})`, title: plain(r.title) || 'untitled', author: plain(r.creator), license: lic(r),
     page: r.foreign_landing_url, thumb: r.thumbnail, big: r.url, w: r.width, h: r.height }));
 }
@@ -128,7 +131,7 @@ try {
 const all = groups.flatMap((g) => g.items).map((r) => ({ ...r, loaded: !missing.includes(r.n) }));
 fs.writeFileSync(list, JSON.stringify(all, null, 1));
 for (const g of groups) {
-  console.log(`\n"${g.q}"`);
+  console.log(`\n"${g.q}"` + (g.items.length ? '' : ': nothing. Try fewer, plainer words.'));
   for (const r of g.items) console.log(`${String(r.n).padStart(3)}  ${missing.includes(r.n) ? '(did not load) ' : ''}${r.title.slice(0, 70)}  [${r.source}, ${r.license}${r.w ? `, ${r.w}x${r.h}` : ''}]`);
 }
 console.log(`\nLook at ${sheet}, then keep the 2 to 4 that best show the shape and colours:\n  node refs.mjs ${dir} --keep 3,7`);
