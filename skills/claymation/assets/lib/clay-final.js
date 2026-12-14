@@ -26,7 +26,9 @@ export function finalPass(stage, samples = 32, { bounce = stage.bounce ?? 1 } = 
   let acc = [target(), target()];
   const add = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: { tA: { value: null }, tB: { value: null }, uK: { value: 0 }, uW: { value: 1 } }, vertexShader: quadVS, depthTest: false, depthWrite: false,
-    fragmentShader: 'uniform sampler2D tA, tB; uniform float uK, uW; varying vec2 u; void main(){ gl_FragColor = texture2D(tA, u) * uK + texture2D(tB, u) * uW; }',
+    // A sample that came out not-a-number or infinite (a half-float overflow on some GPUs) would blacken the whole average, and stay in
+    // the buffer for the next frame: such pixels are dropped, bright ones capped, and the first sample never reads the old buffer.
+    fragmentShader: 'uniform sampler2D tA, tB; uniform float uK, uW; varying vec2 u; vec4 ok(vec4 c){ return (any(isnan(c)) || any(isinf(c))) ? vec4(0.) : min(c, vec4(64.)); } void main(){ vec4 a = uK > 0. ? texture2D(tA, u) : vec4(0.); gl_FragColor = a * uK + ok(texture2D(tB, u)) * uW; }',
   }));
   const copy = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: { tA: { value: null } }, vertexShader: quadVS, depthTest: false, depthWrite: false,

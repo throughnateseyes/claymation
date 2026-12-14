@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+- Fix: `--final` renders of night scenes could come out black, or as a small picture in a black frame, on some headless
+  GPUs. One sample that overflowed to not-a-number blackened the whole average and stayed for the next frame. Such
+  samples are now dropped, bright ones capped, and the first sample never reads the old buffer. Found on the Times
+  Square and Shibuya desk shots.
+
 ## 0.10.0 (2026-12-13)
 The agent checks its own work more like a stranger would.
 - `check`, `sheet` and `storyboard` now go through every clay frame of the film and say when a cut's subject is hidden
