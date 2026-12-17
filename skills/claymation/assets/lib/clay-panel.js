@@ -13,7 +13,8 @@ export const PARTS = [
   ['flicker', 'Light flicker', 'Off: perfectly steady lamps and tripod'],
   ['grain', 'Film grain', 'Off: clean and digital'],
 ];
-// The Director (clay-director.js) opens from here: a timeline to retime, reorder and reframe the film's cuts.
+// The Director (clay-director.js) opens from here: a timeline to retime, reorder and reframe the film's cuts. So does Edit
+// (clay-edit.js): click a thing in the set to move, recolour, duplicate or delete it.
 // One row: what you are looking at on the left (camera, frame, time of day), what you can do on the right.
 // On a narrow screen the right side folds into a More button, so it never wraps to a second row.
 const CSS = `.cp{position:fixed;left:16px;right:16px;bottom:16px;z-index:5;font:500 14px/1.35 system-ui,sans-serif;color:#352a40}
@@ -62,6 +63,10 @@ export function panel(stage, { save, extra } = {}) {
   bShow();
   box.prepend(el('div', { className: 'cp-slide' }, el('span', {}, 'Bounce light'), bOut, bIn,
     el('small', { textContent: stage.bounceLive ? 'Light thrown back off the clay onto its neighbours. Saved with the scene, so final videos match.' : 'Light thrown back off the clay onto its neighbours. This device skips it in the live view; final videos show it.' })));
+  // Flying rigs: not part of "everything off", because they are something added, not a piece of the look
+  const rIn = el('input', { type: 'checkbox', checked: stage.look.rigs });
+  rIn.onchange = () => { stage.set('rigs', rIn.checked); stage.direction = { ...stage.direction, rigs: rIn.checked }; import('./clay-director.js').then((m) => m.remember(stage)); };
+  box.querySelector('.cp-slide').after(el('label', {}, rIn, el('span', {}, 'Flying rigs', el('small', { textContent: 'On: the sticks holding up whatever flies stay in the shot. Saved with the scene.' }))));
   const all = el('button', { type: 'button', textContent: 'Switch everything off' });
   all.onclick = () => { const on = boxes.some(([, c]) => !c.checked); boxes.forEach(([k, c]) => { c.checked = on; stage.set(k, on); }); all.textContent = on ? 'Switch everything off' : 'Put it all back'; };
   box.append(all);
@@ -113,15 +118,21 @@ export function panel(stage, { save, extra } = {}) {
     } catch (e) { console.warn(e); glb.textContent = 'Could not save the model'; setTimeout(() => { glb.textContent = 'Save 3D model'; }, 3000); }
     glb.disabled = false;
   };
-  // Director: the panel steps aside while it is open
-  const dir = Object.keys(stage.shots).length ? el('button', { type: 'button', textContent: 'Director' }) : null;
-  if (dir) dir.onclick = async () => {
-    box.hidden = true; apart.setAttribute('aria-expanded', 'false'); root.hidden = true; padEl.hidden = true; directing = true;
-    (await import('./clay-director.js')).director(stage, { onClose: () => { directing = false; root.hidden = false; padEl.hidden = !stage.walking; dir.focus(); } });
+  // Director (the film's cuts) and Edit (the things in the set): the panel steps aside while one is open
+  const drawer = (name, load) => {
+    const b = el('button', { type: 'button', textContent: name });
+    b.onclick = async () => {
+      box.hidden = true; apart.setAttribute('aria-expanded', 'false'); root.hidden = true; padEl.hidden = true; directing = true;
+      const onClose = () => { directing = false; root.hidden = false; padEl.hidden = !stage.walking; mood.value = stage.moodName; b.focus(); };
+      try { (await load())(stage, { onClose }); } catch (e) { console.error(e); onClose(); }
+    };
+    return b;
   };
+  const dir = Object.keys(stage.shots).length ? drawer('Director', () => import('./clay-director.js').then((m) => m.director)) : null;
+  const ed = drawer('Edit', () => import('./clay-edit.js').then((m) => m.editor));
   let directing = false;
   const view = el('div', { className: 'cp-view' }, cams, frameAs, mood);
-  const act = el('div', { className: 'cp-do' }, ...(dir ? [dir] : []), apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
+  const act = el('div', { className: 'cp-do' }, ...(dir ? [dir] : []), ed, apart, ...(snd ? [snd] : []), ...(save === false ? [] : [rec, glb]), ...(extra ? [].concat(extra(el)) : []));
   const more = el('button', { type: 'button', className: 'cp-more', textContent: 'More' }), openMore = (on) => { act.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); padEl.classList.toggle('cp-under', on); };
   openMore(false); more.onclick = () => openMore(!act.classList.contains('open'));
   act.addEventListener('click', (e) => { if (e.target.closest('button')) openMore(false); }); act.addEventListener('change', () => openMore(false));

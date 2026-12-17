@@ -24,9 +24,9 @@ const kid = person({ pose: 'walk', path: [[-3, 0], [3, 0], [3, 2]], every: 10 })
   `avoid` may be functions of `(x, z)`). The group has `.place(fn)` like a scatter, with global indexes.
 - **Living props** return a Group with `.tick(t)`; `stage.add(it)` runs it. Change `.pose` any time (pure in `t`).
   `path: [[x, z] | [x, y, z], ...]` + `every` (seconds a lap) + `phase` drive it round a loop (open paths jump back).
-  Handles for acting: `.face` (kit face: `act({ open, mouth })`), `.head`, `.arms[0|1]`, `.legs`, `.tail`.
+  Handles for acting: `.face` (kit face: `act({ open, mouth, feel })`, see Faces), `.head`, `.arms[0|1]`, `.legs`, `.tail`.
   To add an action: `stage.add(p, (t) => { p.tick(t); p.arms[1].rotation.x = -1.2; })`.
-- **Colours**: palette roles `ground leaf wood wall roof accent cream ink sky glow skin stone`. Every colour option
+- **Colours**: palette roles `ground leaf wood wall roof accent cream ink sky glow skin stone blush`. Every colour option
   defaults to a role, so a scene stays in its palette; `tone(hex, k)` gives a lighter (k > 0) or darker shade.
 - **Night**: windows, lamps, lanterns, headlights and the moon glow by themselves. Real light needs `stage.lamp`;
   `lamp()` returns `.light`, the bulb's offset.
@@ -62,10 +62,10 @@ In a `crowd` they cost about 60%.
 | `puddle` | wet oval with lamp-colour glints. Sit it on top of the floor (paving is often 0.05 to 0.1 thick, and hides a puddle at 0) | `w`, `d`, `glints` (a list of colours) | 1 k |
 | `bowl` / `cup` / `bread` / `fruit` | food: bowl 0.44 across, mug 0.25 tall | bowl `fill` noodles, rice, soup; cup `kind` mug, tea; bread `kind` loaf, bun, baguette; fruit `kind` apple, orange, pear, banana, grapes | 0.5 to 3 k |
 | `figure` | far-away person for crowds, 1 tall | `top`, `skin`, `hair`, `umbrella` colour | 3 to 7 k |
-| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, cap, curly, none; `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted (`knit: false` for clay) | 12 k (16 to 18) |
-| `cat` | living: cat, 0.7 long | `pose` sit, stand, walk, sleep; `fur`, `belly`, `stripes` (or null) | 12 k (13) |
-| `dog` | living: dog, 0.8 long | `pose` stand, sit, walk, wag, sleep; `fur`, `ears`, `patch` | 10 k (13) |
-| `bird` | living: small bird | `pose` perch (hops, pecks), fly (flaps; give `path` with y) | 5 k (9) |
+| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, curly, crop, afro, coils, locs, braids, ponytail, long, cap, or none (bald: pick it on purpose, never by cycling a list); `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted clay (`knit: false` for plain clay, `knit: 'chunky'` for real wool). Not clay: `hat: 'felt'`, `coat` (a colour: a felt coat with sleeves), `glasses: true` (wire). `brows: true` (or a colour) for a face that always has eyebrows | 12 k (12 to 14); 40 k (20) in felt coat, hat, scarf and glasses |
+| `cat` | living: cat, 0.7 long | `pose` sit, stand, walk, sleep; `fur`, `belly`, `stripes` (or null) | 12 k (10) |
+| `dog` | living: dog, 0.8 long | `pose` stand, sit, walk, wag, sleep; `fur`, `ears`, `patch` | 10 k (10) |
+| `bird` | living: small bird | `pose` perch (hops, pecks), fly (flaps; give `path` with y) | 5 k (6) |
 | `fish` | living: fish, centred, swims toward +z | `color`, `fin`, `path` | 5 k (2) |
 | `car` | living: round car, 1.6 long, wheels turn on a `path` | `color`, `trim`, `glass` | 9 k (7) |
 | `van` | living: van 2.1 long or bus 3.2 | `kind` van, bus; `color`, `stripe` | 8 to 9 k (7) |
@@ -75,7 +75,7 @@ In a `crowd` they cost about 60%.
 | `ripples` | living: rings spreading on a puddle or pond. Put it just above the water | `w`, `d` (the area), `n` (6), `every` (1.1 s), `color`, `size` | 0.2 k each |
 | `drips` | living: water beads running down a window in stops and starts. Origin at the pane's bottom centre, facing +z | `w`, `h` (the pane), `n` (6), `every` (4 s), `color`, `size` | 0.2 k each |
 | `snow` | living: slow flakes that drift (one draw), cotton. None within `near` of the lens | `x`, `z`, `n` (260), `top`, `low`, `fall` (seconds to land, 11), `drift`, `size`, `near` (3), `avoid` | 0.1 k each |
-| `snowman` | living: three balls, coal, stick arms, carrot, scarf, top hat; 1.6 tall. `.head` lifts off and carries `.carrot`, `.eyes`, `.hat`; `.scarf` | `scarf`, `hat`, `band`, `size` | 9 k (12) |
+| `snowman` | living: three balls, coal, stick arms, carrot, scarf, top hat; 1.6 tall. `.head` lifts off and carries `.carrot`, `.eyes`, `.hat`; `.scarf` | `scarf`, `hat`, `band`, `size` | 9 k (10) |
 | `drift` | a low heap of snow, sand or flour | `w`, `d`, `h`, `color` | 0.8 k |
 | `gift` | wrapped box with ribbon and bow, 0.4 across | `color`, `ribbon`, `size` | 1 k |
 | `steam` | living: cotton puffs rising and fading | `at`, `size`, `n`, `every`, `rise` | 2 k |
@@ -152,7 +152,8 @@ kid.hold(lantern);                                      // once, while building:
 | `lean`, `sway`, `twist`, `up` | the body: radians forward, sideways, round; height off the ground |
 | `squash` | 0.2 is a fifth shorter and wider (a dip before a jump or a cheer); negative stretches |
 | `look`, `nod`, `tilt` | the head, radians |
-| `eyes`, `mouth` | 0 shut to 1 wide; `'smile' \| 'sad' \| 'flat' \| 'o'` |
+| `eyes`, `mouth` | 0 shut to 1 wide; a mouth by name (see Faces) |
+| `feel`, `brows`, `lids` | a whole expression by name, or only its eyebrows or eyelids (see Faces) |
 
 | Beat option | Default | Use |
 |---|---|---|
@@ -176,10 +177,102 @@ to the lens. Nothing should rise by itself: lift it, then toss it the last bit. 
 (a head put on a snowman) is a carry and a `toss()`, plus `popIn(part, t, at)` for what appears. Check any action with
 `capture.mjs my-scene motion=1,FROM`: see Judging movement in `references/motion-and-film.md`.
 
+## Faces: a drawer of mouths
+
+As in a puppet studio, every mouth is its own little sculpt and one is swapped for the next between frames: they snap,
+they never blend. Works on `person`, `cat`, `dog`, `snowman`, `dancer` and `buddy` (whose resting smile does not
+show: give it a mouth). A `bird` has brows and lids but keeps its beak.
+
+| `act` and `strike` | Names |
+|---|---|
+| `feel` (mouth, eyes, brows and lids together) | `surprised` `worried` `cross` `sleepy` `delighted` `sly` |
+| `mouth`, speech | `closed` `small` `wide` `round` `teeth` `tongue` |
+| `mouth`, feelings | `grin` `smirk` `gritted` `laugh` `pout` `frown` `wavy` |
+| `mouth`, the first four | `smile` (the resting face) `sad` `flat` `o` |
+| `brows` | `rest` `up` `worried` `cross` `flat` `sly` |
+| `lids` | `half` `cross` `worried` `shut` |
+
+```js
+p.face.act({ feel: 'cross' });                          // on anything with a .face, after its tick(t)
+p.face.act({ feel: 'worried', mouth: 'small' });        // what you name yourself wins over the feeling
+kid.strike({ feel: 'delighted', lift: 0.5 });           // with a pose, and as a channel in beats()
+sleeper.face.act({ lids: 'shut' });                     // asleep: a lid over the eye, calmer than eyes: 0
+```
+
+Leave a thing out and it goes back to rest, so give the whole face each frame. An unknown name warns in the console and
+keeps the resting face. `EXPRESSIONS` in `claykit.js` lists every name. For a straight mouth on a person use `closed`:
+`flat` sits half hidden under the nose. On a `cat` or `dog` the first four are mostly behind the muzzle: use the others.
+
+**Talking.** `talk(t, line)` turns plain text into mouth shapes, two clay frames to a sound, with a closed mouth on m, b, p
+and at commas and full stops. It is worked out from the spelling, not from sound, so it needs no audio and is the same
+every time. Outside the line it returns `rest` (nothing, unless you give one).
+
+```js
+import { beats, talk } from './lib/clay-acting.js';
+const LINE = 'Hello! Have you seen my other boot?', SAY = 0.5, END = SAY + talk.seconds(LINE);
+const act = beats([[0, { brows: 'rest' }], [SAY + 0.2, { lift: [0, 0.75], brows: 'up' }, { move: 0.25 }], [END + 0.3, { lift: 0.5, feel: 'delighted' }]]);
+stage.add(kid, (t) => { kid.tick(t); kid.strike({ ...act(t), mouth: talk(t - SAY, LINE, { rest: t < END ? 'smile' : undefined }) }); });
+talk(t - 4, ['round', 'wide', 'closed', ['wide', 4]]);  // or the shapes yourself, with the frames each is held: a bark, a song
+talk(t - SAY, LINE, { seconds: 3.2 });                  // fitted to a recording of that length
+```
+
+Let the head and a hand carry the line as well: a mouth alone reads as a puppet on a shelf. Check it with
+`motion=2,FROM` on a close shot.
+
+## Other materials: only clay is clay
+
+Puppet makers mix in felt, wool, cotton, wire, paper, card and cloth. One or two next to clay make the clay look more like
+clay; everything in felt is a different film. Keep the ground, the buildings and the skin in clay.
+
+**On your own lumps**, as `mat`: `felt`, `wool` (knitted), `fluff` (cotton wool), `wire` (bare metal), `paper` (a crumpled
+sheet), `card` (corrugated box), `fabric` (woven cloth).
+
+```js
+import { fabric, fuzzy, cutOut, strand, shift, assemble, feltHat, knitScarf, wireTree, paperSign, bunting } from './lib/clay-craft.js';
+stage.add(model([{ box: [0.4, 0.3, 0.3], color: '#fbe3c0' }], { mat: fabric({ check: '#d8503c', size: 0.1 }) }));   // gingham
+stage.add(fuzzy(model([{ ball: 0.3, at: [0, 0.3, 0], color: '#a8674a' }], { mat: 'felt' })));                      // with stray fibres. Same draw
+```
+
+**Ready made.** These are finished models, not lumps: `stage.add(it)` and set `.position`, not `put()`. All take `color`,
+`size` and `seed`, and follow the palette.
+
+| Piece | What | Key options | Tris (draws) |
+|---|---|---|---|
+| `feltHat` | soft brimmed hat, blanket stitch. Origin at the head's middle | `band`, `thread` | 10 k (1) |
+| `feltCoat` / `feltSleeve` | wrap coat with collar, pocket, buttons; use `person({ coat })` | `button`, `thread` | 11 k (2) / 2 k (1) |
+| `knitScarf` | chunky striped scarf with fringe, for `person.body` | `stripe` (or null), `out` (0.05 over a coat) | 5 k (1) |
+| `knitHat` | knitted hat with a turned-up cuff | `cuff`, `pom` (a colour, or null) | 7 k (2) |
+| `yarnBall` | ball of yarn with a loose end, 0.4 across | | 9 k (1) |
+| `cottonWool` | teased-out cotton: cloud, smoke, a sheep's coat. Centred | `puffs: [[x, y, z, radius], ...]` | 10 k (1) |
+| `wireTree` | twisted wire tree with paper leaves, 1.2 tall | `leaves` (or null), `n` wires, `h` | 16 k (2) |
+| `wireGlasses` | round spectacles, for `person({ glasses: true })` | `r` | 1.5 k (1) |
+| `paperSign` | words on paper, taped to cardboard | `text` (`\n` for a new line), `w`, `h`, `paper`, `ink`, `kind` stand, board | 3 k (2) |
+| `bunting` | living: flags on a string | `from`, `to`, `sag`, `n`, `colors`, `mat` paper, felt, `fabric()` | 0.4 k a flag (2) |
+| `tableCloth` | round cloth in folds. Origin at the middle of the table top | `r`, `drop`, `check` (or null), `folds` | 7 k (1) |
+
+```js
+const kid = person({ hat: 'felt', hatColor: '#e9a93a', coat: '#4f9a78', scarf: '#b8577a', knit: 'chunky', glasses: true, brows: true });
+other.head.add(feltHat({ color: '#3fae7d' })); other.body.add(knitScarf());       // or by hand, on someone made already
+const s = paperSign({ text: 'FRESH\nBUNS' }); s.position.set(1, 0, 0); stage.add(s);
+stage.add(bunting({ from: [-3, 2.4, -1], to: [3, 2.4, -1], mat: 'felt' }));
+```
+
+**Your own**, from flat shapes and threads joined into one draw:
+
+```js
+const star = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * Math.PI * 2, r = i % 2 ? 0.12 : 0.28; return [Math.sin(a) * r, Math.cos(a) * r]; });
+const kite = assemble([cutOut(star, { color: '#f2a33c', bend: (x, y, z) => [x, y, z + x * x] }),      // cut with scissors, then curled
+  shift(strand([[0, 0, 0], [0.1, -0.3, 0], [0, -0.6, 0]], 0.012, '#d8503c'), [0, -0.12, 0])], 'paper');   // a thread; plain: true for wire
+```
+
+`cutOut` takes `thick`, `edge`, `split` (0 to 3: how finely it can bend) and `kind` (`paper`, `card`, `cloth`). `assemble(parts,
+mat, { hairs: { n: 400, len: 0.015 } })` adds a soft edge. All the materials share one extra shader, so the second costs
+nothing more to load than the first. They show best within about 5 units of the lens; in a wide shot use clay.
+
 ## Placing living things
 
 - Sitting: put a `person({ pose: 'sit' })` on the seat top (bench 0.33, chair 0.32), 0.1 in front of the seat's middle,
   facing the same way as the seat. Feet dangle a little: that is the toy look.
 - On a counter: `stall` counter top is 0.82; a `cat({ pose: 'sleep', size: 2 })` there reads from a wide shot.
 - Keep walkers' paths out of the line between a close camera and its subject, or they fill the frame as they pass.
-- Faces cost draw calls (about 8 each). Use `figure` crowds for anyone further than a close-up.
+- Faces cost draw calls (4 each, one more for eyebrows and one for eyelids while they show). Use `figure` crowds for anyone further than a close-up.

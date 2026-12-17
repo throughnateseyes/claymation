@@ -25,9 +25,11 @@ const LAMPS = 8, ROW = 1024;                                                    
 // What the camera sees: world position (w = 1 where there is a surface) and world normal, from the centre of the lens.
 const gbufVS = /* glsl */`
 #include <common>
+#include <batching_pars_vertex>
 #include <morphtarget_pars_vertex>
 varying vec3 vW, vN;
 void main() {
+  #include <batching_vertex>
   #include <beginnormal_vertex>
   #include <morphnormal_vertex>
   #include <begin_vertex>
@@ -35,6 +37,9 @@ void main() {
   vec4 p = vec4(transformed, 1.); vec3 n = objectNormal;
   #ifdef USE_INSTANCING
     p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+  #endif
+  #ifdef USE_BATCHING
+    mat3 b = mat3(batchingMatrix); p = batchingMatrix * p; n = n.x * cross(b[1], b[2]) + n.y * cross(b[2], b[0]) + n.z * cross(b[0], b[1]);
   #endif
   vec4 w = modelMatrix * p; vW = w.xyz; vN = normalize(mat3(modelMatrix) * n);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -121,7 +126,7 @@ void main() {
 // soft, so the tracer cannot tell, and it has roughly a tenth of the triangles to pack, move and search.
 const proxies = new WeakMap();
 function proxy(g, most) {
-  if (proxies.has(g)) return proxies.get(g);
+  if (proxies.has(g) && proxies.get(g).seen === g.attributes.color?.version) return proxies.get(g);   // a recoloured shape (Edit mode) is looked at again
   const src = g.attributes.position, col = g.attributes.color, idx = g.index?.array, n = idx ? idx.length : src.count;
   let out;
   if (n < 300) out = { pos: src.array, col: col ? col : null, idx: idx ?? null, v: src.count, i: n };
@@ -140,7 +145,7 @@ function proxy(g, most) {
     for (let t = 0; t < n; t += 3) { const a = remap[idx ? idx[t] : t], b2 = remap[idx ? idx[t + 1] : t + 1], c = remap[idx ? idx[t + 2] : t + 2]; if (a !== b2 && b2 !== c && a !== c) tri.push(a, b2, c); }
     out = { pos, col: cc && new THREE.BufferAttribute(cc, 3), idx: new Uint32Array(tri), v, i: tri.length };
   }
-  proxies.set(g, out); return out;
+  out.seen = col?.version; proxies.set(g, out); return out;
 }
 
 // bounce(stage, { rays, passes, scale, strength, glow, budget })
@@ -157,10 +162,10 @@ export async function bounce(stage, o) {
 function make(stage, { rays = 8, passes = 4, scale = 0.3, strength, glow = 2.5, budget = 60 } = {}, { MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, BVHShaderGLSL, CENTER }) {
   const { renderer, camera } = stage, { scene, key, hemi, fill } = stage.rig;
   const rt = (filter = THREE.NearestFilter, depth = false) => new THREE.WebGLRenderTarget(2, 2, { type: THREE.FloatType, minFilter: filter, magFilter: filter, depthBuffer: depth });
-  const pos = rt(THREE.NearestFilter, true), nor = rt(THREE.NearestFilter, true), out = rt(THREE.LinearFilter);
+  const seenBy = new THREE.WebGLMultipleRenderTargets(2, 2, 2, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });   // place and facing, drawn in one go
+  const pos = { texture: seenBy.texture[0] }, nor = { texture: seenBy.texture[1] }, out = rt(THREE.LinearFilter);
   const acc = [rt()];
-  const gmat = (which) => new THREE.ShaderMaterial({ vertexShader: gbufVS, fragmentShader: `varying vec3 vW, vN; void main(){ gl_FragColor = ${which}; }` });
-  const posMat = gmat('vec4(vW, 1.)'), norMat = gmat('vec4(normalize(vN) * (gl_FrontFacing ? 1. : -1.), 1.)');
+  const seenMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: gbufVS, fragmentShader: 'in vec3 vW, vN; layout(location = 0) out vec4 oP; layout(location = 1) out vec4 oN; void main(){ oP = vec4(vW, 1.); oN = vec4(normalize(vN) * (gl_FrontFacing ? 1. : -1.), 1.); }' });
   const half = () => ({ u: new MeshBVHUniformStruct(), alb: new FloatVertexAttributeTexture(), geo: null, bvh: null, parts: [] });
   const S = half(), D = half();
   const glowData = new Float32Array(ROW * 4 * 4), glowTex = new THREE.DataTexture(glowData, ROW, 4, THREE.RGBAFormat, THREE.FloatType);
@@ -209,7 +214,7 @@ function make(stage, { rays = 8, passes = 4, scale = 0.3, strength, glow = 2.5, 
       Hf.geo.setIndex(new THREE.BufferAttribute(I, 1));
       place(Hf);
     }
-    Hf.bvh = new MeshBVH(Hf.geo, { strategy: CENTER, maxLeafTris: 8 }); info[Hf === S ? 'stillTris' : 'movingTris'] = ni / 3;
+    Hf.bvh = new MeshBVH(Hf.geo, { strategy: CENTER, targetLeafSize: 8 }); info[Hf === S ? 'stillTris' : 'movingTris'] = ni / 3;
     Hf.alb.updateFrom(Hf.geo.attributes.albedo); Hf.u.updateFrom(Hf.bvh);
   }
   function place(Hf) {                                                                // world positions for this frame
@@ -248,12 +253,12 @@ function make(stage, { rays = 8, passes = 4, scale = 0.3, strength, glow = 2.5, 
   function update() {
     const repacked = world();
     W = Math.max(2, Math.round(renderer.domElement.width * scale)); H = Math.max(2, Math.round(renderer.domElement.height * scale));
-    for (const t of [pos, nor, ...acc, out]) if (t.width !== W || t.height !== H) t.setSize(W, H);
+    for (const t of [seenBy, ...acc, out]) if (t.width !== W || t.height !== H) t.setSize(W, H);
     // what the centre of the lens sees
     const keep = { o: scene.overrideMaterial, bg: scene.background, rt: renderer.getRenderTarget(), cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha(), sm: renderer.shadowMap.autoUpdate, sn: renderer.shadowMap.needsUpdate };
     const hidden = []; scene.traverse((o) => { if (o.userData.backdrop && o.visible) { o.visible = false; hidden.push(o); } });
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = keep.sn; scene.background = null; renderer.setClearColor(0, 0);
-    for (const [t, m] of [[pos, posMat], [nor, norMat]]) { scene.overrideMaterial = m; renderer.setRenderTarget(t); renderer.clear(); renderer.render(scene, camera); renderer.shadowMap.needsUpdate = false; }
+    scene.overrideMaterial = seenMat; renderer.setRenderTarget(seenBy); renderer.clear(); renderer.render(scene, camera); renderer.shadowMap.needsUpdate = false;
     hidden.forEach((o) => { o.visible = true; });
     scene.overrideMaterial = keep.o; scene.background = keep.bg; renderer.setClearColor(keep.cc, keep.ca);
     renderer.shadowMap.autoUpdate = keep.sm; renderer.shadowMap.needsUpdate = keep.sn;
@@ -296,7 +301,7 @@ function make(stage, { rays = 8, passes = 4, scale = 0.3, strength, glow = 2.5, 
   }
   function dispose() {
     off(); bounceLight.tex.value = bounceLight.pos.value = null;
-    [pos, nor, ...acc, out].forEach((t) => t.dispose()); [posMat, norMat, trace.material, blur.material].forEach((m) => m.dispose()); trace.dispose(); blur.dispose();
+    [seenBy, ...acc, out].forEach((t) => t.dispose()); [seenMat, trace.material, blur.material].forEach((m) => m.dispose()); trace.dispose(); blur.dispose();
     for (const Hf of [S, D]) { Hf.u.dispose(); Hf.alb.dispose(); Hf.geo?.dispose(); }
     glowTex.dispose();
   }

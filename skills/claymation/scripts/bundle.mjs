@@ -42,7 +42,10 @@ html = html.replace(/<script type="module">([\s\S]*?)<\/script>/, (_, src) => {
 });
 // A module that others use must come first: order by how deep its users are.
 function depth(id) { const users = modules.filter((m) => m.id !== id && new RegExp(`= ${id}[.;]`).test(m.code.code)); return users.length ? 1 + Math.max(...users.map((u) => depth(u.id))) : 0; }
-const edits = path.join(dir, 'director.json');                                        // the Director's edits travel inside the file
-if (fs.existsSync(edits)) html = html.replace('</body>', `<script type="application/json" id="clay-direction">${fs.readFileSync(edits, 'utf8').replace(/</g, '\\u003c')}</script>\n</body>`);
+const edits = path.join(dir, 'director.json');                                        // the Director's and Edit mode's changes travel inside the file
+if (fs.existsSync(edits)) {
+  let saved = null; try { saved = JSON.stringify(JSON.parse(fs.readFileSync(edits, 'utf8'))).replace(/</g, '\\u003c'); } catch (e) { console.warn('director.json is not valid JSON, so it was left out: ' + e.message); }
+  if (saved) html = html.replace('</body>', () => `<script type="application/json" id="clay-direction">${saved}</script>\n</body>`);   // a function, so a $ in a name stays a $
+}
 fs.writeFileSync(out, html);
 console.log(`saved ${out} (${Math.round(html.length / 1024)} KB)`);

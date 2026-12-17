@@ -27,6 +27,31 @@ value, and never call `Math.random()` there. The film renders frames out of orde
 - **Replacement, not morphing.** Swap between two or three sculpts for mouths and flames (`visible = Math.floor(t * 6) % 2 === 0`).
 - **Let the set show.** A star on a string or a cotton-wool cloud is charming. Do not hide that it is handmade.
 
+## Flying rigs: leave the sticks in
+
+In real stop-motion a thing in the air is held up by something, and it is painted out later. Leaving it in is the
+quickest way to say "a hand made this". One line, anywhere in `scene()`:
+
+```js
+stage.rigs();                                           // a stick under everything that flies
+stage.rigs({ kind: 'arm', for: [gull], shots: ['bts'] });
+```
+
+It finds the fliers itself: it runs the film once without drawing and keeps what moves and leaves the ground. A thrown
+ball or a jumping dog has a stick for just the frames it is in the air. Crowds, and clouds with their own `string`, are left alone.
+
+| Option | What it does |
+|---|---|
+| `kind` | `stick` a wooden skewer from below, stuck down with tack (default). `arm` a jointed steel arm from beside the set. `line` two threads from above |
+| `for` | only these: objects, or `{ ob, kind, n }` to give one its own kind or two sticks. Also for things that hang still, which are not found by themselves |
+| `skip` / `max` | objects to leave alone / at most this many (8) |
+| `shots` | only on these shots: `['bts']` keeps the story clean and gives the trick away at the end |
+| `color` | of the stick |
+
+Also `settings.rigs`, the "Flying rigs" switch under "Take it apart" (saved with the Director's edits), and
+`--set rigs=1` on any capture job, so one scene can be filmed clean and with its rigs. Off by default. A stick that
+crosses a face in a close-up: `skip` that flier or leave the shot out.
+
 ## Judging movement
 
 A still cannot show whether movement is good, and you cannot watch the video. The `motion` job is how you look:
@@ -161,6 +186,35 @@ and `bundle.mjs` all use them. When a project has `director.json`, the user has 
 before changing the film in `scene.js`, and keep their cuts unless asked. Each cut is `{ shot, seconds, of }` (`of`:
 which cut of the scene's own film it came from) plus whatever they changed: `pos`, `tgt`, `to`, `tall`, `lens`, `move`.
 Deleting `director.json` goes back to the film in `scene.js`.
+
+### Edit mode: the things in the set
+
+The Edit button next to it does the same for the set (`lib/clay-edit.js`, loaded only when used). Click a thing to
+choose it (Shift-click for several), then drag it along the ground, turn, resize, raise, recolour, hide, duplicate or
+delete it. A click on a crowd takes one copy; a menu switches to all of it. With nothing chosen: change a colour
+everywhere, the time of day, and how loud the music, ambience and sounds are. Undo, redo, "Put it back", and a Changes
+list. Keys: arrows move (Shift: further), Page Up and Page Down raise and lower, `[` `]` turn, `-` `+` resize, Delete,
+Ctrl+D duplicate, Ctrl+Z undo, Space play, Escape.
+
+A thing the scene animates keeps its motion; the change is laid over each frame. Things a tick ties together (a kite
+and its string, a cup in a hand) are separate things, so choose them together to move them together.
+
+The changes are saved in `director.json` under `edits`, and every page load, capture, final film and bundle uses them:
+
+```json
+"edits": {
+  "mood": "dusk", "colors": { "#7f9a55": "#e0522b" }, "sound": { "music": 0.5 },
+  "things": [ { "on": { "name": "dog", "shape": "15pdbkq", "n": 51, "of": 1, "at": [-2.95, 0.05, 3.05], "box": [0.7, 1, 1] },
+    "move": [1.09, 0, -0.04], "turn": 35, "size": 1.3, "colors": { "#f2e2c4": "#c86a5a" }, "hidden": true, "gone": true, "twin": 1 } ]
+}
+```
+
+`on` says which thing: its name; without a name of its own, its shape, where it starts and its place in the build order.
+`copy` and `copyAt` pick one of a crowd, `twin` marks a duplicate, `gone` a deleted thing. `colors` goes from the colour in
+`scene.js` to the new one, shades included. Before changing `scene.js` for a user who has edits: read them, keep names as
+they are, and add new things at the end. **Name everything a user may want to change** (`bike.name = 'bike'`): names are
+what Edit mode shows, and a name nobody else has survives any other change to the script. An edit that no longer finds
+its thing is left out, never put on something else, and is listed under Changes and as `note saved edits` by `capture.mjs`.
 
 ## Sizes
 

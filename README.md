@@ -72,7 +72,8 @@ Ask in plain words. The skill loads itself when you mention clay, claymation or 
 4. **You get** a folder with the scene, a page to look around, and the film as an MP4.
 
 After that, the page is yours and costs nothing to use: drag to look around, change the time of day, take the
-clay look apart, and press **Save video** or **Save 3D model** as often as you like.
+clay look apart, press **Edit** and click anything to move, resize, recolour or delete it, and press **Save video** or
+**Save 3D model** as often as you like. Your changes are saved with the scene.
 
 ## How much of your plan it uses
 
@@ -138,7 +139,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 
 | You ask for | You get |
 |---|---|
-| A scene | A page you drag around, with cameras, time of day, "Take it apart" switches and a Director to retime and reframe the film |
+| A scene | A page you drag around, with cameras, time of day, "Take it apart" switches, a Director to retime and reframe the film, and Edit to move, recolour or delete anything in the set |
 | A film | An MP4 at 16:9, vertical Reel, square or 4K, with synthesised sound, cut from several camera angles |
 | Stills | Photographic stills with real lens blur |
 | Something to share | One HTML file with the whole scene inside |
@@ -163,7 +164,11 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-export.js` | Saves the scene as a .glb 3D model |
 | `assets/lib/clay-panel.js` | The on-page controls, including "Take it apart" and the Bounce light slider |
 | `assets/lib/clay-director.js` | The Director: a timeline drawer to retime, reorder and reframe the film's cuts, saved as director.json |
-| `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle |
+| `assets/lib/clay-edit.js` | Edit mode: click a thing in the set to move, turn, resize, recolour, copy or delete it |
+| `assets/lib/clay-craft.js` | The other materials of a puppet set: felt, wool, wire, paper, card, cloth |
+| `assets/lib/clay-rigs.js` | Flying rigs: the sticks and threads that hold things up, left in if you ask |
+| `assets/lib/clay-batch.js` | Draws many models in one go, so scenes run on weaker machines |
+| `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle, and mouths that follow the words |
 | `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
 | `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |

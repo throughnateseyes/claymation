@@ -23,10 +23,11 @@ All ambiences also take `level` (0.5), `from`, `to` and `fade` (1 s) to play onl
 |---|---|---|---|
 | `pop` | clay pulled off a finger | `whoosh` | something thrown past |
 | `squish` | clay pressed | `drip` | one water drop |
-| `plop` | dropped into water or a pot | `bell` | a small shop bell |
+| `plop` | dropped into water or a pot | `bell` | a small brass hand or shop bell |
 | `boing` | a bounce, a spring | `purr` | a content creature |
 | `tap` | a knock on wood | `mew` | a small creature calling |
 | `footstep` | one soft clay foot | `chirp` | a small bird or critter |
+| `tram` | a tram or cable car's gong: call it twice, 0.3 s apart | `buoy` | a bell buoy far out, two or three uneven knocks |
 
 Cue options: `level` (1), `pitch` (1; 0.7 is bigger, 1.4 smaller), `pan` (-1 to 1), `every` (seconds: repeat).
 

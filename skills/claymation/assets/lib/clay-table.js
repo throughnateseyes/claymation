@@ -550,5 +550,5 @@ export function tabletop(stage, opts = {}) {
   };
 
   let tris = 0; for (const ob of [holder, ...scene.children.filter((c) => c.userData.table && c !== holder)]) ob.traverse((m) => { if (m.geometry) tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
-  return { holder, top, desk, made, ms, tris, mm: (x) => x * k, footprint: round ? { cx, cz, r: rad } : { cx, cz, hx, hz } };
+  return stage.table = { holder, top, desk, made, ms, tris, mm: (x) => x * k, footprint: round ? { cx, cz, r: rad } : { cx, cz, hx, hz } };
 }

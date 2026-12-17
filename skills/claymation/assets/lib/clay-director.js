@@ -36,11 +36,27 @@ function entry(stage, c) {
 const full = (stage, c) => ({ ...stage.shots[c.shot], ...entry(stage, c) });         // the shot itself under the cut
 const cutsOf = (stage) => (stage.script.length ? stage.script : Object.keys(stage.shots).map((shot) => ({ shot, seconds: 4 }))).map((r, of) => ({ shot: r.shot, seconds: r.seconds, of }));
 
+// director.json is untrusted input: a cut gets through with a shot the scene has, a sane length, and points that are three numbers.
+const point = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) < 1e5);
+const points = (o) => (o && typeof o === 'object' ? Object.fromEntries(['pos', 'tgt', 'focus'].filter((k) => point(o[k])).map((k) => [k, o[k]]).concat(Number.isFinite(o.back) && o.back > 0 && o.back < 100 ? [['back', o.back]] : [])) : null);
+export const cleanCuts = (stage, cuts) => (Array.isArray(cuts) ? cuts.slice(0, 500) : []).filter((c) => c && typeof c.shot === 'string' && Object.hasOwn(stage.shots, c.shot) && Number.isFinite(c.seconds) && c.seconds > 0).map((c) => {
+  const o = { shot: c.shot, seconds: Math.min(600, c.seconds), of: Number.isInteger(c.of) ? c.of : -1 }, tall = points(c.tall);
+  if (point(c.pos)) o.pos = c.pos;
+  if (point(c.tgt)) o.tgt = c.tgt;
+  if (c.to === null) o.to = null; else if (c.to && Object.keys(points(c.to) ?? {}).length) o.to = points(c.to);
+  if (tall && Object.keys(tall).length) o.tall = tall;
+  if (Number.isFinite(c.lens) && c.lens >= 5 && c.lens <= 100) o.lens = c.lens;
+  if (typeof c.move === 'string' && Object.hasOwn(MOVES, c.move)) o.move = c.move;
+  return o;
+});
+
 export function apply(stage, d) {
   stage.direction = { ...d };
-  if (typeof d.bounce === 'number') stage.setBounce(d.bounce);
-  const cuts = (d.cuts ?? []).filter((c) => stage.shots[c.shot] && c.seconds > 0);
+  if (d.cuts) stage.direction.cuts = cleanCuts(stage, d.cuts);
+  if (Number.isFinite(d.bounce)) stage.setBounce(Math.min(10, d.bounce));
+  const cuts = stage.direction.cuts ?? [];
   if (cuts.length) stage.film(cuts.map((c) => entry(stage, c)), { edit: true });
+  if (typeof d.rigs === 'boolean') return stage.set('rigs', d.rigs);
 }
 
 // Saving: director.json through serve.mjs; failing that, this browser. listeners hear where it went.
@@ -59,7 +75,7 @@ export function remember(stage, wait = 400) {
   }, wait);
 }
 
-const CSS = `.cd{position:fixed;left:16px;right:16px;bottom:16px;z-index:6;color:#352a40;font:500 14px/1.35 system-ui,sans-serif;background:#fffaf3;border-radius:18px;box-shadow:0 8px 30px #35204a33;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;transition:transform .22s ease,opacity .22s ease}
+export const CSS = `.cd{position:fixed;left:16px;right:16px;bottom:16px;z-index:6;color:#352a40;font:500 14px/1.35 system-ui,sans-serif;background:#fffaf3;border-radius:18px;box-shadow:0 8px 30px #35204a33;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;transition:transform .22s ease,opacity .22s ease}
 .cd *{box-sizing:border-box}.cd.cd-out{transform:translateY(24px);opacity:0}
 .cd button,.cd select{font:inherit;color:inherit;min-height:36px;border:0;border-radius:10px;padding:6px 12px;background:#35204a0f;cursor:pointer;white-space:nowrap}
 .cd button:hover,.cd select:hover{background:#35204a1c}.cd button:disabled{opacity:.4;cursor:default;background:#35204a0f}
@@ -97,7 +113,7 @@ const CSS = `.cd{position:fixed;left:16px;right:16px;bottom:16px;z-index:6;color
 @media (max-width:640px){.cd{left:8px;right:8px;bottom:8px;padding:8px}.cd-time{min-width:0}.cd-status{display:none}.cd-insp input[type=range]{width:90px}.cd-wide,.cd-sep{display:none}.cd-narrow{display:inline}}
 .cd-narrow{display:none}`;
 
-const ICON = {
+export const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 12"/></svg>',

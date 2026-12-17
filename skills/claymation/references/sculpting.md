@@ -34,6 +34,26 @@ Every lump also takes `color`, `rot: [x, y, z]`, `scale`, `sides` (4 makes a dru
 (0.5 for small or distant things, 1.5 for a close hero) and `glow: true` (lights up at night; its `color` is how it
 looks by day, so dark glass uses a dark `color`).
 
+### The finish of one lump
+
+The kit chooses a finish for each lump from its shape and the model's `seed`. These override it, on one lump or (except `thin`) as an option of the whole model:
+
+| Key | Meaning |
+|---|---|
+| `tool` | `'auto'` (the default), `'knife'` (a flat scrape with one sharp side), `'rake'` (two to four grooves side by side), `'stipple'` (dabbed with a stiff brush), `'finger'` (a broad soft stroke), or `false` for none |
+| `tools` | how deep the marks are: 1 is normal, 0.5 quiet, up to 2 for a carved look, 0 for none |
+| `marble` | a second clay half kneaded in: `'#fff0dc'`, or `{ color, amount, size }`. `amount` is the second clay's share (0.4), `size` the swirls in thumbs (1; 0.1 to 9). `marble: false` keeps one lump of a marbled model plain. In a `scatter` the second clay is the same for every item, whatever the item's `color` |
+| `thin` | light through it from behind. Left out, the kit goes by thickness. 1 makes a thicker part glow, 0 stops a thin one |
+
+```js
+model([{ ball: 0.5, color: '#2e7d5e', marble: { color: '#f2c14e', amount: 0.3 } },      // a marbled planet
+  { cut: [petal, 0.05], at: [0, 0.9, 0], color: '#ef7a9a', thin: 1 },                  // glows with the sun behind it
+  { box: [1.2, 0.3, 0.8], color: '#8a5a3a', tool: 'rake', tools: 1.5 }]);              // a heavily raked base
+```
+
+Strokes run along a roll or the longest side of a block and up round things. If you use `mold` with a `clay` material of your own,
+give the material `marble: true` as well, or the swirls do not show.
+
 ## Options for `model`, `scatter` and `mold`
 
 | Option | Meaning |
@@ -47,8 +67,8 @@ looks by day, so dark glass uses a dark `color`).
 If an object has separate thin parts and a big wobble, the parts tear apart. Lower `wobble`.
 
 Lumps of one `model` that overlap get a pressed, slightly darker seam and borrow a little of each other's colour: sink
-each part into its neighbour by a third of a thumb or more, so they read as pressed on, not stuck on. `welds: false` turns
-it off. A long ball, drum, roll or ring gets faint ridges along its length. Low `bump` (wet, glazed) also drops the dents.
+each part into its neighbour by a third of a thumb or more, so they read as pressed on, not stuck on. The clay flares a little into the join, more when both lumps are one
+colour: give two parts the same `color` to make them read as one piece. `welds: false` turns it off. A long ball, drum, roll or ring gets faint ridges along its length. Low `bump` (wet, glazed) also drops the dents.
 
 ## Crowds
 
@@ -159,3 +179,7 @@ Budget: under 3 million triangles and 150 draws (both printed by `capture.mjs`).
 - Crowds dominate. Put `detail: 0.5` on every small lump in a scatter.
 - `boil: 0` on big or still things also saves memory.
 - On phones `stage.low` is true. Halve your crowds when it is.
+- The kit draws many models in one call by itself (`lib/clay-batch.js`), and on weaker devices draws small far things with
+  fewer triangles. Nothing to do: move, hide or recolour any model as usual. If you give a mesh a shader or a draw order of
+  its own and it looks wrong, set `mesh.userData.alone = true`; `?nobatch` in the address turns the whole thing off to compare.
+- Never `await` in `scene()` for something the first picture does not need: the visitor sees the loading balls until it is done.

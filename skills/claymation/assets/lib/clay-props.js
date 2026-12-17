@@ -4,11 +4,12 @@
 // Living props return a Group with .tick(t) (stage.add runs it) and a .pose you may change. All pure functions of t.
 import { model, scatter, face, rng, wave, track, lerp, smooth, THREE } from './claykit.js';
 import { beats } from './clay-acting.js';
+import { shareCraftPalette, feltHat, feltCoat, feltSleeve, knitScarf, knitHat, wireGlasses } from './clay-craft.js';
 
 /* ---------- palette: every prop's default colours come from these roles ---------- */
 export const PALETTE = { ground: '#8cc46a', leaf: '#3fae7d', wood: '#a8674a', wall: '#f4c898', roof: '#d8503c', accent: '#f2a33c',
-  cream: '#fbe3c0', ink: '#3a2a4c', sky: '#7cc6e4', glow: '#ffc46b', skin: '#eaa984', stone: '#b9a4c0' };
-const P = { ...PALETTE };
+  cream: '#fbe3c0', ink: '#3a2a4c', sky: '#7cc6e4', glow: '#ffc46b', skin: '#eaa984', stone: '#b9a4c0', blush: '#ea9f94' };   // blush: cheeks and tongues
+const P = { ...PALETTE }; shareCraftPalette(P);
 // usePalette({ leaf: '#..', roof: '#..' }): set the roles once at the top of a scene; later props default to them.
 export function usePalette(p = {}) { Object.assign(P, PALETTE, p); return P; }
 // tone('#rrggbb', k): k > 0 mixes toward white, k < 0 darkens. Shades of one block of clay, not new colours.
@@ -31,20 +32,22 @@ export function move(lumps, at = [0, 0, 0], turn = 0, k = 1) {
   out.opts = lumps.opts; return out;
 }
 // small lumps get fewer points: a bead does not need 700 triangles
-const lite = (l, k = 1) => l.map((p) => { if (p.detail != null) return p; const s = Math.max(...[].concat(p.ball ?? p.drum ?? p.cone ?? p.dome ?? [9])) * Math.max(...[].concat(p.scale ?? 1)) * k; return s < 0.13 ? { ...p, detail: s < 0.07 ? 0.4 : 0.6 } : p; });
+const lite = (l, k = 1) => l.map((p) => { if (p.detail != null) return p; const s = Math.max(...[].concat(p.ball ?? p.drum ?? p.cone ?? p.dome ?? [9])) * Math.max(...[].concat(p.scale ?? 1)) * k; return s < 0.13 ? { ...p, detail: s < 0.035 ? 0.4 : s < 0.06 ? 0.6 : 0.85 } : p; });
 const M = (l, o) => model(lite(l), o);
-function done(l, size = 1, o = {}) {
+function done(l, size = 1, o = {}, prop) {
   const out = lite(size === 1 ? l : move(l, [0, 0, 0], 0, size));
-  out.opts = { ...o };
+  out.opts = prop ? { ...o, prop } : { ...o };   // prop: what it is, so the page's editor can call it by name
   if (o.wobble != null) out.opts.wobble = o.wobble * size;
   if (o.grain != null) out.opts.grain = o.grain / size;
   return out;
 }
+// the same for a list without its own finish, or a finished thing that moves
+const named = (x, prop) => { if (Array.isArray(x)) x.opts = { ...x.opts, prop }; else x.userData.prop = prop; return x; };
 // make(lumps, opts): a model with the prop's own wobble/boil. put(stage, lumps, at, turn, scale): make, place, add.
 export const make = (lumps, o = {}) => M(lumps, { ...lumps.opts, ...o });
 export function put(stage, lumps, at = [0, 0, 0], turn = 0, scale = 1, o) {
   if (!Array.isArray(lumps)) throw new Error('put() takes a list of lumps (a prop\'s result or your own array), not a finished model: for a model use stage.add(m)');
-  const m = make(lumps, o); m.position.set(...at); m.rotation.y = turn; m.scale.setScalar(scale); stage.add(m); return m;
+  const m = make(lumps, o); if (lumps.hung) m.userData.hung = true; m.position.set(...at); m.rotation.y = turn; m.scale.setScalar(scale); stage.add(m); return m;
 }
 // crowd(fn, items, { kinds, seed, sway, detail }): fn(seed, k) returns lumps; `kinds` variants share the items.
 // sway: radians of breeze (trees, grass, flowers). The group has .place(fn) like a scatter, with global item indexes.
@@ -100,7 +103,7 @@ export function tree({ kind = 'round', size = 1, leaf = P.leaf, trunk = P.wood, 
   if (fruit && kind !== 'pine') for (let i = 0; i < 7; i++) { const a = i * 1.9 + r(), e = 0.2 + r() * 0.5; l.push({ ball: 0.075, at: [Math.cos(a) * Math.cos(e) * 0.55, 1.22 + Math.sin(e) * 0.5, Math.sin(a) * Math.cos(e) * 0.54], color: fruit }); }
   if (snow) { const c = snowOf(snow); l.push(...(kind === 'pine' ? [{ cone: [0.2, 0.3], at: [0, 1.44, 0], color: c }, { ball: [0.22, 0.06, 0.16], at: [0.3, 0.52, 0.2], color: c }, { ball: [0.2, 0.06, 0.15], at: [-0.25, 0.9, -0.12], color: c }, { ball: [0.2, 0.06, 0.15], at: [-0.2, 0.47, -0.35], color: c }, { ball: [0.16, 0.05, 0.12], at: [0.12, 1.18, 0.16], color: c }]
     : kind === 'palm' ? [] : [{ ball: [0.36, 0.11, 0.34], at: [0, kind === 'tall' ? 1.96 : 1.68, 0], color: c }, { ball: [0.2, 0.07, 0.18], at: [-0.38, 1.3, 0.1], color: c }])); }
-  return done(l, size, { wobble: 0.03, boil: 0.3, seed });
+  return done(l, size, { wobble: 0.03, boil: 0.3, seed }, 'tree');
 }
 // bush: a heap of leafy balls, about 0.6 tall. flowers: colour of dots; pot: colour of a pot under it.
 export function bush({ size = 1, leaf = P.leaf, flowers = null, pot = null, seed = 1 } = {}) {
@@ -109,7 +112,7 @@ export function bush({ size = 1, leaf = P.leaf, flowers = null, pot = null, seed
     .map(([x, y, z, s], i) => ({ ball: [s * (1 + (r() - 0.5) * 0.3), s * 0.9, s], at: [x * (pot ? 0.8 : 1), y + y0, z], color: L[i % 3] }));
   if (pot) l.push({ drum: [0.22, 0.3, 0.36], color: pot }, { drum: [0.33, 0.33, 0.08], at: [0, 0.32, 0], color: tone(pot, -0.12) });
   if (flowers) for (let i = 0; i < 8; i++) { const a = i * 2.4 + r(), e = 0.15 + r() * 0.9; l.push({ ball: [0.06, 0.06, 0.045], at: [Math.cos(a) * Math.cos(e) * 0.32, 0.24 + y0 + Math.sin(e) * 0.29, Math.sin(a) * Math.cos(e) * 0.32], color: flowers }); }
-  return done(l, size, { wobble: 0.025, grain: 4, boil: 0.35, seed });
+  return done(l, size, { wobble: 0.025, grain: 4, boil: 0.35, seed }, 'bush');
 }
 // flower: kind daisy | tulip, about 0.4 tall, head tipped toward +z.
 export function flower({ kind = 'daisy', size = 1, color = P.roof, centre = P.accent, leaf = P.leaf, seed = 1 } = {}) {
@@ -118,7 +121,7 @@ export function flower({ kind = 'daisy', size = 1, color = P.roof, centre = P.ac
   if (kind === 'tulip') l.push(...[0, 1, 2].map((i) => ({ ball: [0.06, 0.1, 0.06], at: [top[0] + Math.cos(i * 2.09) * 0.03, h + 0.07, Math.sin(i * 2.09) * 0.03], rot: [Math.sin(i * 2.09) * 0.3, 0, -Math.cos(i * 2.09) * 0.3], color })));
   else l.push(...Array.from({ length: 7 }, (_, i) => { const a = i / 7 * 6.28; return { ball: [0.05, 0.02, 0.05], at: [top[0] + Math.cos(a) * 0.065, top[1] + Math.sin(a) * v[1] * 0.065, Math.sin(a) * v[2] * 0.065], rot: [tilt, 0, 0], color }; }),
     { ball: [0.04, 0.03, 0.04], at: [top[0] + n[0] * 0.02, top[1] + n[1] * 0.02, n[2] * 0.02], rot: [tilt, 0, 0], color: centre });
-  return done(l, size, { wobble: 0.008, grain: 8, boil: 0.4, seed });
+  return done(l, size, { wobble: 0.008, grain: 8, boil: 0.4, seed }, 'flower');
 }
 // grass: a tuft of fat blades, about 0.3 tall.
 export function grass({ size = 1, color = P.leaf, n = 6, seed = 1 } = {}) {
@@ -126,27 +129,27 @@ export function grass({ size = 1, color = P.leaf, n = 6, seed = 1 } = {}) {
     const a = i / n * 6.28 + r(), k = 0.6 + r() * 0.5, lean = 0.25 + r() * 0.3;
     return { cone: [0.055, 0.32 * k], at: [Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05], rot: [Math.sin(a) * lean, 0, -Math.cos(a) * lean], color: tone(color, (r() - 0.5) * 0.3) };
   });
-  return done(l, size, { wobble: 0.008, grain: 8, boil: 0.4, seed });
+  return done(l, size, { wobble: 0.008, grain: 8, boil: 0.4, seed }, 'grass');
 }
 // rock: one to three squashed stones.
 export function rock({ size = 1, color = P.stone, n = 2, seed = 1 } = {}) {
   const r = rng(seed), l = [{ ball: [0.32 + r() * 0.1, 0.22 + r() * 0.08, 0.28], at: [0, 0.1, 0], rot: [0, r() * 3, (r() - 0.5) * 0.3], color }];
   for (let i = 1; i < n; i++) l.push({ ball: [0.16 + r() * 0.06, 0.13, 0.15], at: [(r() - 0.5) * 0.7, 0.05, 0.2 + r() * 0.1], rot: [0, r() * 3, 0], color: tone(color, (r() - 0.5) * 0.25) });
-  return done(l, size, { wobble: 0.045, grain: 3, boil: 0, seed });
+  return done(l, size, { wobble: 0.045, grain: 3, boil: 0, seed }, 'rock');
 }
 // hill: kind hill | mountain. w wide, h tall; snow: colour of a cap (mountain).
 export function hill({ kind = 'hill', w = 4, h = 1.4, color = P.ground, snow = null, seed = 1 } = {}) {
   const l = kind === 'mountain'
     ? [{ cone: [w / 2, h], color }, { cone: [w * 0.3, h * 0.6], at: [w * 0.18, 0, w * 0.1], color: tone(color, 0.12) }, ...(snow ? [{ cone: [w * 0.24, h * 0.36], at: [0, h * 0.66, 0], color: snow }] : [])]
     : [{ dome: [w / 2, h], scale: [1, 1, 0.8], color }, { dome: [w * 0.3, h * 0.62], at: [w * 0.3, 0, w * 0.12], color: tone(color, 0.12) }, { dome: [w * 0.24, h * 0.5], at: [-w * 0.32, 0, w * 0.12], color: tone(color, -0.1) }];
-  return done(l, 1, { wobble: w * 0.018, boil: 0, seed });
+  return done(l, 1, { wobble: w * 0.018, boil: 0, seed }, 'hill');
 }
 // cloud: centred on its `at`, about 2 wide. string: height of a hanging thread above it.
 export function cloud({ size = 1, color = tone(P.cream, 0.45), string = 0, seed = 1 } = {}) {
   const r = rng(seed), l = [{ ball: [0.75, 0.48, 0.5], color }, { ball: [0.5, 0.42, 0.42], at: [-0.7, -0.08, 0.05], color: tone(color, -0.06) },
     { ball: [0.48, 0.4, 0.42], at: [0.72, -0.06, 0], color }, { ball: [0.42, 0.38, 0.38], at: [0.18 + (r() - 0.5) * 0.4, 0.32, 0.05], color: tone(color, 0.1) }];
   if (string) l.push({ roll: [[[0, 0.2, 0], [0, string, 0]], 0.02], color: tone(color, -0.25) });
-  return done(l, size, { wobble: 0.06, grain: 3, boil: 0.6, seed, mat: { rough: 1, sheen: 0.9, bump: 0.008 } });
+  return Object.assign(done(l, size, { wobble: 0.06, grain: 3, boil: 0.6, seed, mat: { rough: 1, sheen: 0.9, bump: 0.008 } }, 'cloud'), { hung: !!string });   // hung: it already has its string, so no stick
 }
 // sun: kind sun | moon, centred, facing +z, about 1.4 across. The moon glows at night.
 export function sun({ kind = 'sun', size = 1, color = kind === 'moon' ? P.cream : P.accent } = {}) {
@@ -156,20 +159,20 @@ export function sun({ kind = 'sun', size = 1, color = kind === 'moon' ? P.cream 
     const inn = Array.from({ length: 11 }, (_, i) => { const a = (1.572 - i / 10 * 1.144) * Math.PI; return [0.2 + Math.cos(a) * 0.42, Math.sin(a) * 0.42]; });
     l = [{ cut: [[...out, ...inn], 0.2], color, glow: tone(color, 0.2) }];
   } else l = [{ ball: [0.48, 0.48, 0.26], color }, ...Array.from({ length: 10 }, (_, i) => { const a = i / 10 * 6.283; return { cone: [0.11, 0.24], at: [Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0], rot: [0, 0, a - Math.PI / 2], scale: [1, 1, 0.55], color: tone(color, 0.15) }; })];
-  return done(l, size, { wobble: 0.02, boil: 0.3 });
+  return done(l, size, { wobble: 0.02, boil: 0.3 }, 'sun');
 }
 
 /* ---------- buildings and street ---------- */
 // door and window: flat pieces facing +z, base at y 0, to stick on a wall (move(window(), [x, y, wallZ])).
 export function door({ w = 0.36, h = 0.62, color = P.wood, frame = P.cream, arch = false } = {}) {
-  return [{ box: [w + 0.1, h + 0.05, 0.06], at: [0, 0, -0.01], color: frame }, { box: [w, h, 0.1], color }, { ball: 0.04, at: [w * 0.3, h * 0.46, 0.06], color: P.accent },
-    ...(arch ? [{ ball: [w / 2 + 0.05, w / 2 + 0.05, 0.03], at: [0, h, -0.01], color: frame }, { ball: [w / 2, w / 2, 0.05], at: [0, h, 0], color }] : [])];
+  return named([{ box: [w + 0.1, h + 0.05, 0.06], at: [0, 0, -0.01], color: frame }, { box: [w, h, 0.1], color }, { ball: 0.04, at: [w * 0.3, h * 0.46, 0.06], color: P.accent },
+    ...(arch ? [{ ball: [w / 2 + 0.05, w / 2 + 0.05, 0.03], at: [0, h, -0.01], color: frame }, { ball: [w / 2, w / 2, 0.05], at: [0, h, 0], color }] : [])], 'door');
 }
 export function window({ w = 0.34, h = 0.38, frame = P.cream, glass = tone(P.sky, -0.3), glow = P.glow, shutters = null, bars = true } = {}) {
   const l = [{ box: [w + 0.09, h + 0.09, 0.06], at: [0, -0.045, -0.01], color: frame }, { box: [w, h, 0.08], color: glass, glow }, { box: [w + 0.16, 0.06, 0.13], at: [0, -0.07, 0.03], color: frame }];
   if (bars) l.push({ box: [0.045, h, 0.1], color: frame }, { box: [w, 0.045, 0.1], at: [0, h / 2 - 0.022, 0], color: frame });
   if (shutters) l.push(...sides((s) => [{ box: [w * 0.5, h + 0.04, 0.05], at: [s * (w * 0.75 + 0.06), -0.02, 0], color: shutters }]));
-  return l;
+  return named(l, 'window');
 }
 function awning(w, y, z, d, c1, c2, n, tilt = 0.42) {
   const sw = w / n, l = [];
@@ -195,7 +198,7 @@ export function sign({ kind = 'post', w = 0.8, h = 0.45, color = P.accent, board
   if (kind === 'hang') l = [{ roll: [[[-w / 2 - 0.15, 0, 0], [w / 2 + 0.15, 0, 0]], 0.04], color: post }, ...sides((s) => [{ roll: [[[s * w * 0.35, 0, 0], [s * w * 0.35, -0.22, 0]], 0.022], color: post }]), ...move(f, [0, -0.22 - h, 0])];
   else if (kind === 'wall') l = f;
   else l = [...sides((s) => [{ drum: [0.05, 0.045, 0.72 + h], at: [s * w * 0.36, 0, -0.07], color: post }]), ...move(f, [0, 0.7, 0])];
-  return done(l, size, { wobble: 0.008, grain: 6, boil: 0.1 });
+  return done(l, size, { wobble: 0.008, grain: 6, boil: 0.1 }, 'sign');
 }
 // house: kind cottage | town | hut | farm. Windows glow at night.
 // farm: a Himalayan farmhouse, 2.25 tall: white ground floor, timber upper floor with painted windows, a shingle roof lifted on posts, stones on it.
@@ -230,7 +233,7 @@ export function house({ kind = 'cottage', size = 1, wall = P.wall, roof = kind =
     : kind === 'farm' ? [{ roof: [0.98, 0.2, 2.26], at: [0, 2.08, 0], rot: [0, Math.PI / 2, 0], color: c }]
     : kind === 'town' ? [{ box: [1.36, 0.16, 1.3], at: [0, 2.42, 0], color: c }, { ball: [0.3, 0.12, 0.16], at: [-0.3, 2.42, 0.62], color: c }, { ball: [0.24, 0.1, 0.14], at: [0.34, 2.4, 0.62], color: c }]
     : [{ roof: [1.7, 0.84, 1.72], at: [0, 1.24, 0], color: c }])); }
-  return done(l, size, { wobble: 0.02, grain: 2, boil: 0.15, seed });
+  return done(l, size, { wobble: 0.02, grain: 2, boil: 0.15, seed }, 'house');
 }
 // shop: a corner shop with a striped awning, a big window and a sign with an icon.
 export function shop({ size = 1, wall = P.wall, awning: aw = [P.roof, P.cream], sign: sc = P.accent, icon = 'cup', trim = P.cream, glow = P.glow, snow = false, seed = 1 } = {}) {
@@ -239,7 +242,7 @@ export function shop({ size = 1, wall = P.wall, awning: aw = [P.roof, P.cream], 
     { box: [0.98, 0.8, 0.06], at: [-0.36, 0.2, D / 2 - 0.01], color: trim }, { box: [0.86, 0.68, 0.09], at: [-0.36, 0.26, D / 2], color: tone(P.sky, -0.3), glow }, { box: [0.06, 0.68, 0.11], at: [-0.36, 0.26, D / 2], color: trim },
     ...awning(W + 0.1, 1.68, D / 2, 0.55, aw[0], aw[1], 6), ...move(sign({ kind: 'wall', w: 1.2, h: 0.36, color: sc, board: trim, icon }), [0, 1.8, D / 2])];
   if (snow) { const c = snowOf(snow); l.push({ box: [2.2, 0.16, 1.5], at: [0, 2.5, 0], color: c }, { ball: [0.4, 0.13, 0.18], at: [0.5, 2.5, 0.72], color: c }, { ball: [0.3, 0.1, 0.16], at: [-0.6, 2.48, 0.72], color: c }); }
-  return done(l, size, { wobble: 0.02, grain: 2, boil: 0.15, seed });
+  return done(l, size, { wobble: 0.02, grain: 2, boil: 0.15, seed }, 'shop');
 }
 // tower: a block of flats `floors` high (0.5 a floor) with lit windows on the front and the +x side.
 export function tower({ floors = 6, w = 1.5, d = 1.4, size = 1, wall = P.stone, trim = P.cream, roof = P.roof, glow = P.glow, seed = 1 } = {}) {
@@ -253,13 +256,13 @@ export function tower({ floors = 6, w = 1.5, d = 1.4, size = 1, wall = P.stone, 
       l.push(side ? { box: [0.08, 0.28, 0.24], at: [w / 2, 0.5 + f * fh, p], color: glass, glow: lit, detail: 0.6 } : { box: [0.24, 0.28, 0.08], at: [p, 0.5 + f * fh, d / 2], color: glass, glow: lit, detail: 0.6 });
     }
   }
-  return done(l, size, { wobble: 0.02, grain: 1.6, boil: 0.1, seed });
+  return done(l, size, { wobble: 0.02, grain: 1.6, boil: 0.1, seed }, 'tower');
 }
 // crate: an open box heaped with fruit (fill colour), 0.5 wide.
 export function crate({ fill = P.roof, wood = P.wood, w = 0.5, seed = 1 } = {}) {
   const r = rng(seed), l = [{ box: [w, 0.2, 0.36], color: wood }, ...[0.06, 0.14].map((y) => ({ box: [w + 0.02, 0.025, 0.38], at: [0, y, 0], color: tone(wood, -0.2) }))];
   for (let i = 0; i < 9; i++) l.push({ ball: 0.075 + r() * 0.015, at: [((i % 3) - 1) * w * 0.3 + (r() - 0.5) * 0.04, 0.22 + (i === 4 ? 0.07 : 0.02), (Math.floor(i / 3) - 1) * 0.1], color: tone(fill, (r() - 0.5) * 0.2) });
-  return l;
+  return named(l, 'crate');
 }
 // stall: a market stall with posts, a striped awning and goods on the counter: fruit | bowls | buns | null.
 export function stall({ w = 2.2, size = 1, awning: aw = [P.roof, P.cream], wood = P.wood, cloth = P.accent, goods = 'fruit', seed = 1 } = {}) {
@@ -272,7 +275,7 @@ export function stall({ w = 2.2, size = 1, awning: aw = [P.roof, P.cream], wood 
   if (goods === 'bowls') l.push(...[-2, -1, 0, 1, 2].flatMap((i) => move(bowl({ color: [P.sky, P.cream, P.roof][(i + 2) % 3], fill: i % 2 ? 'rice' : 'noodles' }), [i * w * 0.18, top, 0.1])));
   if (goods === 'buns') l.push(...[-1, 1].flatMap((s) => [0, 1].flatMap((k) => [{ drum: [0.3, 0.3, 0.18], at: [s * w * 0.25, top + k * 0.19, 0.05], color: tone(wood, 0.35) }, { ring: [0.3, 0.03], at: [s * w * 0.25, top + 0.17 + k * 0.19, 0.05], rot: [Math.PI / 2, 0, 0], color: wood }])),
     ...[[0, 0.1], [-0.13, -0.06], [0.13, -0.06]].flatMap(([x, z]) => sides((s) => move(bread({ kind: 'bun' }), [s * w * 0.25 + x, top + 0.38, 0.05 + z]))));
-  return done(l, size, { wobble: 0.02, grain: 2.4, boil: 0.1, seed });
+  return done(l, size, { wobble: 0.02, grain: 2.4, boil: 0.1, seed }, 'stall');
 }
 // lamp: kind street | post | floor. lumps.light is where to put stage.lamp({ at }) for real light.
 export function lamp({ kind = 'street', h = 2, size = 1, color = P.ink, light = P.glow, snow = false } = {}) {
@@ -283,7 +286,7 @@ export function lamp({ kind = 'street', h = 2, size = 1, color = P.ink, light = 
   else { at = [0.42, h - 0.12, 0]; l = [{ drum: [0.17, 0.13, 0.22], color }, { drum: [0.075, 0.06, h], color }, { roll: [[[0, h - 0.05, 0], [0.12, h + 0.14, 0], [0.32, h + 0.14, 0], [0.42, h + 0.02, 0]], 0.05], color },
     { dome: [0.18, 0.13], at: [0.42, h - 0.06, 0], color }, { ball: 0.12, at: [0.42, h - 0.1, 0], color: bulb, glow: light }]; }
   if (snow && kind !== 'floor') l.push(kind === 'post' ? { dome: [0.2, 0.1], at: [0, h + 0.48, 0], color: snowOf(snow) } : { dome: [0.17, 0.08], at: [0.42, h + 0.05, 0], color: snowOf(snow) });
-  const out = done(l, size, { wobble: 0.01, grain: 4, boil: 0.1 });
+  const out = done(l, size, { wobble: 0.01, grain: 4, boil: 0.1 }, 'lamp');
   out.light = at.map((v) => v * size);
   return out;
 }
@@ -299,26 +302,26 @@ export function fence({ length = 3, kind = 'picket', color = P.cream, size = 1, 
     for (let i = 0; i < n; i++) { const x = -length / 2 + (i + 0.5) * length / n, hh = 0.46 + (r() - 0.5) * 0.06; l.push({ box: [0.14, hh, 0.07], at: [x, 0, 0.04], rot: [0, 0, (r() - 0.5) * 0.08], color }, { ball: [0.07, 0.07, 0.035], at: [x, hh, 0.04], color }); }
     [0.13, 0.34].forEach((y) => l.push({ box: [length, 0.07, 0.06], at: [0, y, -0.03], color: tone(color, -0.12) }));
   }
-  return done(l, size, { wobble: 0.01, grain: 4, boil: 0.1, seed });
+  return done(l, size, { wobble: 0.01, grain: 4, boil: 0.1, seed }, 'fence');
 }
 // bench: seat 0.33 high, w long. A sitting person goes at [x, 0.33, z + 0.05].
 export function bench({ w = 1.2, color = P.wood, legs = P.ink, size = 1 } = {}) {
   const l = [...[-0.12, 0, 0.12].map((z) => ({ box: [w, 0.05, 0.11], at: [0, 0.28, z], color })), ...[0.44, 0.6].map((y) => ({ box: [w, 0.1, 0.05], at: [0, y, -0.21], rot: [-0.12, 0, 0], color })),
     ...sides((s) => [{ box: [0.08, 0.28, 0.36], at: [s * (w / 2 - 0.14), 0, 0], color: legs }, { box: [0.07, 0.42, 0.06], at: [s * (w / 2 - 0.14), 0.28, -0.2], color: legs }])];
-  return done(l, size, { wobble: 0.008, grain: 5, boil: 0.1 });
+  return done(l, size, { wobble: 0.008, grain: 5, boil: 0.1 }, 'bench');
 }
 // chair: seat 0.32 high, faces +z. table: kind round | square, top 0.55 high, with `chairs` around it.
 export function chair({ color = P.wood, cushion = null, size = 1 } = {}) {
   const l = [{ box: [0.38, 0.06, 0.36], at: [0, 0.26, 0], color }, ...sides((s) => [{ drum: [0.045, 0.04, 0.27], at: [s * 0.14, 0, 0.13], color }, { drum: [0.045, 0.04, 0.27], at: [s * 0.14, 0, -0.13], color }, { box: [0.06, 0.42, 0.06], at: [s * 0.14, 0.3, -0.15], color }]),
     { box: [0.36, 0.15, 0.06], at: [0, 0.54, -0.15], color }, ...(cushion ? [{ ball: [0.17, 0.04, 0.16], at: [0, 0.33, 0.01], color: cushion }] : [])];
-  return done(l, size, { wobble: 0.008, grain: 6, boil: 0.1 });
+  return done(l, size, { wobble: 0.008, grain: 6, boil: 0.1 }, 'chair');
 }
 export function table({ kind = 'round', w = 0.9, chairs = 0, color = P.wood, cloth = null, chairColor = color, size = 1 } = {}) {
   const l = kind === 'round' ? [{ drum: [w / 2, w / 2, 0.07], at: [0, 0.48, 0], color }, { drum: [0.06, 0.06, 0.5], color }, { drum: [0.25, 0.2, 0.06], color }]
     : [{ box: [w, 0.07, w * 0.75], at: [0, 0.48, 0], color }, ...sides((s) => [-1, 1].map((t) => ({ drum: [0.05, 0.045, 0.5], at: [s * (w / 2 - 0.08), 0, t * (w * 0.375 - 0.08)], color })))];
   if (cloth) l.push(kind === 'round' ? { drum: [w / 2 + 0.05, w / 2 + 0.03, 0.2], at: [0, 0.36, 0], color: cloth } : { box: [w + 0.06, 0.18, w * 0.75 + 0.06], at: [0, 0.38, 0], color: cloth });
   for (let i = 0; i < chairs; i++) { const a = i / chairs * 6.283, R = w / 2 + 0.3; l.push(...move(chair({ color: chairColor }), [Math.sin(a) * R, 0, Math.cos(a) * R], a + Math.PI)); }
-  return done(l, size, { wobble: 0.01, grain: 5, boil: 0.1 });
+  return done(l, size, { wobble: 0.01, grain: 5, boil: 0.1 }, 'table');
 }
 // bridge: an arched stone bridge running along x, `span` long. lumps.deck(x) is the height of its path at x.
 export function bridge({ span = 3, width = 1.2, h = 0.9, color = P.stone, rail = tone(color, 0.15), size = 1 } = {}) {
@@ -331,7 +334,7 @@ export function bridge({ span = 3, width = 1.2, h = 0.9, color = P.stone, rail =
   const xs = Array.from({ length: 9 }, (_, i) => -L / 2 + 0.1 + i / 8 * (L - 0.2));
   const l = [{ geo: g, color }, ...Array.from({ length: 9 }, (_, i) => { const a = Math.PI - i / 8 * Math.PI; return { box: [0.2, 0.22, width + 0.08], at: [R * Math.cos(a), R * Math.sin(a), 0], rot: [0, 0, a - Math.PI / 2], color: tone(color, i % 2 ? 0.1 : -0.06) }; }),
     ...sides((z) => [{ roll: [xs.map((x) => [x, deck(x) + 0.1, z * (width / 2 - 0.02)]), 0.08], color: rail }])];
-  const out = done(l, size, { wobble: 0.02, grain: 2, boil: 0 });
+  const out = done(l, size, { wobble: 0.02, grain: 2, boil: 0 }, 'bridge');
   out.deck = (x) => deck(x / size) * size + 0.06 * size;
   return out;
 }
@@ -343,13 +346,13 @@ export function bowl({ color = P.sky, fill = 'noodles', size = 1, seed = 1 } = {
   if (fill === 'noodles') l.push({ ball: [0.19, 0.05, 0.19], at: [0, 0.14, 0], color: P.cream }, ...[0, 1, 2].map((i) => ({ roll: [Array.from({ length: 5 }, (_, k) => [Math.cos(i * 2 + k) * 0.1 * (k / 4), 0.18, Math.sin(i * 2 + k) * 0.1 * (k / 4) + (i - 1) * 0.04]), 0.02], color: tone(P.cream, -0.08) })), { ball: [0.04, 0.02, 0.04], at: [0.07, 0.19, 0.05], color: P.leaf }, { ball: [0.05, 0.025, 0.05], at: [-0.07, 0.19, -0.03], color: P.accent });
   if (fill === 'rice') l.push({ dome: [0.18, 0.12], at: [0, 0.12, 0], color: tone(P.cream, 0.4) });
   if (fill === 'soup') l.push({ ball: [0.19, 0.03, 0.19], at: [0, 0.15, 0], color: P.accent }, ...[0, 1, 2].map(() => ({ ball: 0.03, at: [(r() - 0.5) * 0.2, 0.17, (r() - 0.5) * 0.2], color: P.leaf })));
-  return done(l, size, { wobble: 0.006, grain: 9, boil: 0.1 });
+  return done(l, size, { wobble: 0.006, grain: 9, boil: 0.1 }, 'bowl');
 }
 // cup: kind mug | tea. About 0.25 tall.
 export function cup({ kind = 'mug', color = P.roof, drink = tone(P.wood, -0.3), size = 1 } = {}) {
   const l = kind === 'tea' ? [{ drum: [0.07, 0.1, 0.12], color }, { drum: [0.088, 0.088, 0.02], at: [0, 0.105, 0], color: drink }]
     : [{ drum: [0.1, 0.11, 0.22], color }, { ring: [0.06, 0.025], at: [0.12, 0.11, 0], color }, { drum: [0.09, 0.09, 0.02], at: [0, 0.2, 0], color: drink }];
-  return done(l, size, { wobble: 0.005, grain: 10, boil: 0.1 });
+  return done(l, size, { wobble: 0.005, grain: 10, boil: 0.1 }, 'cup');
 }
 // bread: kind loaf | bun | baguette.
 export function bread({ kind = 'loaf', color = tone(P.accent, -0.1), size = 1 } = {}) {
@@ -357,7 +360,7 @@ export function bread({ kind = 'loaf', color = tone(P.accent, -0.1), size = 1 } 
   const l = kind === 'bun' ? [{ dome: [0.1, 0.08], color }, { ball: [0.03, 0.01, 0.03], at: [0, 0.08, 0], color: crust }]
     : kind === 'baguette' ? [{ ball: [0.34, 0.06, 0.07], at: [0, 0.055, 0], color }, ...[-0.2, -0.07, 0.07, 0.2].map((x) => ({ roll: [[[x - 0.04, 0.11, -0.025], [x + 0.04, 0.11, 0.025]], 0.014], color: crust }))]
       : [{ ball: [0.2, 0.12, 0.13], at: [0, 0.1, 0], color }, ...[-0.09, 0, 0.09].map((x) => ({ roll: [[[x - 0.03, 0.2, -0.07], [x + 0.03, 0.215, 0.07]], 0.018], color: crust }))];
-  return done(l, size, { wobble: 0.006, grain: 9, boil: 0.1 });
+  return done(l, size, { wobble: 0.006, grain: 9, boil: 0.1 }, 'bread');
 }
 // fruit: kind apple | orange | pear | banana | grapes.
 export function fruit({ kind = 'apple', color, size = 1 } = {}) {
@@ -367,24 +370,24 @@ export function fruit({ kind = 'apple', color, size = 1 } = {}) {
   else if (kind === 'banana') l.push({ roll: [[[-0.14, 0.12, 0], [-0.08, 0.05, 0], [0.08, 0.05, 0], [0.14, 0.12, 0]], 0.048], color: c }, { ball: 0.024, at: [0.15, 0.135, 0], color: P.wood });
   else if (kind === 'grapes') for (let i = 0; i < 10; i++) { const row = Math.floor(Math.sqrt(i * 2)), y = 0.18 - row * 0.04; l.push({ ball: 0.035, at: [Math.cos(i * 2.4) * (0.02 + row * 0.012), y, Math.sin(i * 2.4) * (0.02 + row * 0.012)], color: tone(c, (i % 3) * 0.06) }); }
   else l.push({ ball: [0.08, 0.075, 0.08], at: [0, 0.075, 0], color: c }, ...(kind === 'apple' ? [stem, { ball: [0.04, 0.01, 0.02], at: [0.035, 0.17, 0], rot: [0, 0, 0.4], color: P.leaf }] : [{ ball: 0.014, at: [0, 0.15, 0], color: P.leaf }]));
-  return done(l, size, { wobble: 0.004, grain: 12, boil: 0.1 });
+  return done(l, size, { wobble: 0.004, grain: 12, boil: 0.1 }, 'fruit');
 }
 // puddle: a wet oval with smears of nearby lamp colours (glints).
 export function puddle({ w = 1, d = 0.55, color = tone(P.sky, -0.45), glints = [P.glow, P.roof], seed = 1 } = {}) {
   const r = rng(seed), l = [{ ball: [w / 2, 0.025, d / 2], at: [0, 0.02, 0], color }, ...glints.map((c, i) => ({ ball: [w * (0.08 + r() * 0.06), 0.012, d * 0.08], at: [(r() - 0.5) * w * 0.5, 0.04, (r() - 0.5) * d * 0.4], color: c }))];
-  return done(l, 1, { wobble: 0.015, boil: 0.2, seed, mat: { rough: 0.16, coat: 0.9, bump: 0.002 } });
+  return done(l, 1, { wobble: 0.015, boil: 0.2, seed, mat: { rough: 0.16, coat: 0.9, bump: 0.002 } }, 'puddle');
 }
 // figure: a far-away person for crowds (body, head, hair; optional umbrella colour). About 1 tall.
 export function figure({ top = P.roof, skin = P.skin, hair = tone(P.wood, -0.3), umbrella = null, size = 1 } = {}) {
   const l = [{ drum: [0.24, 0.15, 0.64], at: [0, 0.04, 0], color: top }, { ball: 0.2, at: [0, 0.82, 0], color: skin }, { dome: [0.215, 0.17], at: [0, 0.85, -0.03], rot: [-0.3, 0, 0], color: hair }, { ball: 0.07, at: [0.22, 0.44, 0.1], color: skin }];
   if (umbrella) l.push({ dome: [0.46, 0.26], at: [0, 1.18, 0], color: umbrella }, ...Array.from({ length: 8 }, (_, i) => ({ ball: [0.12, 0.07, 0.12], at: [Math.cos(i * 0.785) * 0.38, 1.19, Math.sin(i * 0.785) * 0.38], color: i % 2 ? umbrella : tone(umbrella, 0.25) })), { roll: [[[0.22, 0.46, 0.1], [0.08, 1.2, 0.04]], 0.03], color: P.ink });
-  return done(l, size, { wobble: 0.015, grain: 4, boil: 0.4 });
+  return done(l, size, { wobble: 0.015, grain: 4, boil: 0.4 }, 'figure');
 }
 
 /* ---------- living things: each returns a Group with .tick(t) and .pose ---------- */
-// person: pose stand | wave | walk | sit | cheer | sleep. style bob | bun | cap | curly | none.
+// person: pose stand | wave | walk | sit | cheer | sleep. style bob | bun | curly | crop | afro | coils | locs | braids | ponytail | long | cap | none.
 // sit: put the root on the seat top (bench 0.33, chair 0.32). walk + path: [[x, z], ...] loops every `every` seconds.
-export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, size = 1, seed = 1, path, every = 12, phase = 0 } = {}) {
+export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, coat = null, glasses = null, brows = false, size = 1, seed = 1, path, every = 12, phase = 0 } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.01, grain: 5, boil: 0.45, seed }, shoe = tone(bottom, -0.35);
   root.add(body);
   const legs = sides((s) => {
@@ -396,27 +399,42 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   body.add(M([{ drum: [0.25, 0.27, 0.17], at: [0, 0.22, 0], color: bottom },
     { turn: [[0, 0.3], [0.27, 0.31], [0.29, 0.42], [0.27, 0.58], [0.21, 0.72], [0.12, 0.8], [0, 0.81]], soft: true, color: top }, { ball: [0.11, 0.05, 0.1], at: [0, 0.8, 0], color: skin }], O));
   const head = new THREE.Group(); head.position.y = 0.98; body.add(head);
+  const scalp = { dome: [0.245, 0.19], at: [0, 0.03, -0.03], rot: [-0.5, 0, 0], color: hair };   // under every full head of hair, so no skin shows between the lumps
   const H = { bob: [{ dome: [0.25, 0.2], at: [0, 0.02, -0.03], rot: [-0.45, 0, 0], color: hair }, ...sides((s) => [{ ball: [0.08, 0.15, 0.12], at: [s * 0.19, -0.03, -0.05], color: hair }])],
     bun: [{ dome: [0.245, 0.17], at: [0, 0.04, -0.03], rot: [-0.5, 0, 0], color: hair }, { ball: 0.1, at: [0, 0.22, -0.1], color: hair }],
     cap: [{ dome: [0.24, 0.17], at: [0, 0.05, 0], rot: [-0.25, 0, 0], color: P.accent }, { ball: [0.17, 0.025, 0.13], at: [0, 0.1, 0.2], rot: [-0.25, 0, 0], color: P.accent }, { ball: 0.035, at: [0, 0.23, -0.02], color: P.accent }],
-    curly: Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.28; return { ball: 0.085, at: [Math.cos(a) * 0.17, 0.12 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.15 - 0.05], color: hair }; }), none: [] }[style];
+    curly: [scalp, ...Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.28; return { ball: 0.085, at: [Math.cos(a) * 0.17, 0.12 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.15 - 0.05], color: hair }; }), ...(hat ? [] : [{ ball: [0.1, 0.07, 0.1], at: [0.05, 0.2, -0.05], color: hair }, { ball: [0.09, 0.065, 0.09], at: [-0.07, 0.195, -0.07], color: hair }])],
+    crop: [scalp, ...(hat ? [] : [-0.12, -0.04, 0.04, 0.12].map((x, i) => ({ ball: [0.055, 0.05, 0.07], at: [x, 0.165 - Math.abs(x) * 0.3, 0.125 - Math.abs(x) * 0.3], rot: [-0.5, 0, i % 2 ? 0.3 : -0.3], color: hair })))],
+    afro: [scalp, ...(hat ? [] : [{ ball: [0.31, 0.25, 0.26], at: [0, 0.15, -0.1], color: hair }]), ...Array.from({ length: 13 }, (_, i) => { const a = -0.5 + i / 12 * 4.14; return { ball: hat ? 0.075 : 0.1, at: hat ? [Math.cos(a) * 0.23, Math.min(-0.03, Math.sin(a) * 0.2), -0.09] : [Math.cos(a) * 0.27, 0.12 + Math.sin(a) * 0.2, -0.06 - (i % 2) * 0.05], color: hair }; }).filter((l) => !hat || Math.abs(l.at[0]) > 0.15)],
+    coils: [scalp, ...(hat ? [] : [[15, 0.215, 0.1], [13, 0.165, 0.165], [9, 0.105, 0.21], [4, 0.04, 0.232]].flatMap(([n, r, y]) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + r * 9, z = Math.sin(a) * r * 0.9 - 0.045; return { ball: 0.046, at: [Math.cos(a) * r, y + (z > 0 ? z * 0.35 : z * 0.5), z], color: hair }; })))],
+    locs: [scalp, ...Array.from({ length: 11 }, (_, i) => { const a = Math.PI + 0.02 + i / 10 * (Math.PI - 0.04), x = Math.cos(a), z = Math.sin(a), k = i % 2; return { roll: [[[x * 0.13, 0.16, z * 0.13 - 0.02], [x * 0.235, 0.06, z * 0.2 - 0.03], [x * 0.265, -0.1, z * 0.22 - 0.03], [x * (0.25 + k * 0.02), -0.2 - k * 0.04, z * 0.21 - 0.02]], 0.04], color: hair }; })],
+    braids: [scalp, ...sides((s) => [0, 1, 2, 3].map((i) => ({ ball: [0.058 - i * 0.004, 0.056, 0.055], at: [s * (0.235 + i * 0.009), -0.04 - i * 0.078, -0.03 + i * 0.026], rot: [0, 0, i % 2 ? 0.5 : -0.5], color: hair })).concat([{ ball: 0.034, at: [s * 0.268, -0.335, 0.066], color: hatColor }, { ball: 0.038, at: [s * 0.27, -0.38, 0.072], color: hair }]))],
+    ponytail: [scalp, { ball: 0.06, at: [0, 0.13, -0.235], color: hatColor }, { roll: [[[0, 0.14, -0.24], [0.02, 0.15, -0.34], [0.05, 0, -0.38], [0.07, -0.17, -0.34]], 0.075], color: hair }],
+    long: [scalp, { ball: [0.235, 0.27, 0.1], at: [0, -0.1, -0.15], color: hair }, ...sides((s) => [{ roll: [[[s * 0.17, 0.12, 0.03], [s * 0.235, 0, -0.01], [s * 0.245, -0.16, -0.02], [s * 0.23, -0.28, 0.01]], 0.062], color: hair }])], none: [] }[style];
   head.add(M([{ ball: [0.23, 0.22, 0.21], color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.205], color: tone(skin, -0.12) }, ...sides((s) => [{ ball: [0.04, 0.055, 0.04], at: [s * 0.225, -0.01, 0], color: skin }]), ...H], { ...O, wobble: 0.008 }));
-  const f = face({ size: 0.3, gap: 0.32, cheeks: tone(P.roof, 0.45) }); f.position.set(0, 0.01, 0.2); head.add(f);
+  const f = face({ size: 0.3, gap: 0.32, cheeks: P.blush, head: [0.23, 0.22, 0.21, 0, -0.01, -0.2], mouthAt: { y: -0.235 }, skin, brow: typeof brows === 'string' ? brows : style === 'none' ? tone(P.wood, -0.45) : tone(hair, -0.25), brows: !!brows }); f.position.set(0, 0.01, 0.2); head.add(f);
   const arms = sides((s) => {
     const sh = new THREE.Group(); sh.position.set(0.255 * s, 0.68, 0); body.add(sh);
     sh.add(M([{ ball: [0.075, 0.19, 0.075], at: [0, -0.15, 0], color: top }, { ball: 0.065, at: [0, -0.32, 0.01], color: skin }], O));
+    if (coat) sh.add(feltSleeve({ color: coat, seed: seed + s }));
     return [sh];
   });
   const hands = arms.map((sh) => { const h = new THREE.Group(); h.position.set(0, -0.34, 0.03); sh.add(h); return h; });
   const wool = { ...O, wobble: 0.008, mat: knit ? 'knit' : {} };
   let hatM = null;
-  if (hat) {                                                                            // bobble and beanie are knitted; top is a top hat
+  if (hat === 'felt') head.add(hatM = feltHat({ color: hatColor, seed }));
+  else if (hat && hat !== 'top' && knit === 'chunky') head.add(hatM = knitHat({ color: hatColor, pom: hat === 'bobble' ? P.cream : null, seed }));
+  else if (hat) {                                                                            // bobble and beanie are knitted; top is a top hat
     hatM = hat === 'top' ? M([{ drum: [0.3, 0.3, 0.04], at: [0, 0.14, -0.01], color: P.ink }, { drum: [0.19, 0.21, 0.3], at: [0, 0.15, -0.01], color: P.ink }, { drum: [0.222, 0.228, 0.07], at: [0, 0.19, -0.01], color: hatColor }], { ...O, wobble: 0.008 })
       : M([{ dome: [0.262, hat === 'beanie' ? 0.2 : 0.23], at: [0, 0.02, -0.015], rot: [-0.12, 0, 0], color: hatColor }, { drum: [0.3, 0.292, 0.09], at: [0, -0.005, -0.01], rot: [-0.12, 0, 0], color: hat === 'beanie' ? tone(hatColor, -0.2) : P.cream },
         ...(hat === 'bobble' ? [{ ball: 0.09, at: [0, 0.27, -0.05], color: P.cream }] : [])], wool);
     head.add(hatM);
   }
-  if (scarf) body.add(M([{ ring: [0.2, 0.065], at: [0, 0.79, 0], rot: [Math.PI / 2, 0, 0], color: scarf }, { roll: [[[0.07, 0.8, 0.19], [0.09, 0.7, 0.235], [0.1, 0.57, 0.283]], 0.052], color: scarf }], wool));   // a fat roll round the neck and one end down the chest: proud of the coat, never flush with it
+  if (hatM && brows && hat !== 'top') { hatM.position.y += 0.035; hatM.rotation.x -= 0.14; }       // pushed back, so the eyebrows show
+  if (coat) body.add(feltCoat({ color: coat, seed }));
+  if (glasses) head.add(wireGlasses(typeof glasses === 'string' ? { color: glasses, seed } : { seed }));
+  if (scarf && knit === 'chunky') body.add(knitScarf({ color: scarf, out: coat ? 0.05 : 0, seed }));
+  else if (scarf) body.add(M([{ ring: [0.2, 0.065], at: [0, 0.79, 0], rot: [Math.PI / 2, 0, 0], color: scarf }, { roll: [[[0.07, 0.8, 0.19], [0.09, 0.7, 0.235], [0.1, 0.57, 0.283]], 0.052], color: scarf }], wool));   // a fat roll round the neck and one end down the chest: proud of the coat, never flush with it
   if (umbrella) {
     const u = M([{ dome: [0.62, 0.32], at: [0.06, 1.32, 0.06], color: umbrella }, ...Array.from({ length: 8 }, (_, i) => ({ ball: [0.16, 0.08, 0.16], at: [0.06 + Math.cos(i * 0.785) * 0.52, 1.33, 0.06 + Math.sin(i * 0.785) * 0.52], color: i % 2 ? umbrella : tone(umbrella, 0.3) })),
       { ball: 0.06, at: [0.06, 1.66, 0.06], color: umbrella }, { roll: [[[0.27, 0.42, 0.22], [0.06, 1.34, 0.06]], 0.03], color: P.ink }], { wobble: 0.02, boil: 0.3, mat: { rough: 0.4, coat: 0.3 } });
@@ -438,7 +456,7 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   // strike(pose): put the body in a pose, after tick(t). Every channel is optional, and beats() in clay-acting.js gives you the pose for any second.
   //   duck, flinch: 0 to 1.  lift: 0 to 1 for both arms (forward at 0.45, overhead at 1), or [arm 0, arm 1].  swing: [arm 0, arm 1] forward, in radians.
   //   lean (forward), sway (sideways), twist: the body, in radians.  up: off the ground.  squash: 0.2 is a fifth shorter and wider, negative stretches.
-  //   look, nod, tilt: the head, in radians.  eyes: 0 shut to 1 wide.  mouth: 'smile' | 'sad' | 'flat' | 'o'.
+  //   look, nod, tilt: the head, in radians.  eyes: 0 shut to 1 wide.  feel, mouth, brows, lids: the face, by name (see act() on face() in claykit.js).
   root.strike = (p = {}) => {
     if (p.duck) root.duck(p.duck);
     if (Array.isArray(p.lift)) p.lift.forEach((k, i) => k && root.lift(k, i)); else if (p.lift) root.lift(p.lift);
@@ -448,7 +466,7 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     if (p.squash) { body.scale.x *= 1 + p.squash * 0.55; body.scale.y *= 1 - p.squash; body.scale.z *= 1 + p.squash * 0.55; }
     if (p.look != null) head.rotation.y = p.look;
     head.rotation.x += p.nod ?? 0; head.rotation.z += p.tilt ?? 0;
-    if (p.eyes != null || p.mouth) f.act({ open: p.eyes, mouth: p.mouth });
+    if (p.eyes != null || p.mouth || p.feel || p.brows || p.lids) f.act({ open: p.eyes, mouth: p.mouth, feel: p.feel, brows: p.brows, lids: p.lids });
     return root;
   };
   root.tick = (t) => {
@@ -482,7 +500,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   root.add(trunk); trunk.position.set(0, c.hip, c.rear); trunk.add(inner); inner.position.set(0, -c.hip, -c.rear);
   inner.add(M(c.body, O));
   const head = new THREE.Group(); head.position.set(...c.head); inner.add(head); head.add(M(c.headL, { ...O, wobble: 0.008 }));
-  const f = face({ size: c.face, gap: 0.32, cheeks: c.cheeks, sleepy }); f.position.set(...c.faceAt); head.add(f);
+  const f = face({ size: c.face, gap: 0.32, cheeks: c.cheeks, sleepy, head: c.ball, mouthAt: c.mouth, skin: c.body[0].color, brow: c.brow }); f.position.set(...c.faceAt); head.add(f);
   const legs = c.legs.map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, c.hip, z); g.add(M(c.leg, O)); inner.add(g); return g; });
   const tail = new THREE.Group(); tail.position.set(...c.tailAt); tail.add(M(c.tail, O)); inner.add(tail);
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
@@ -514,9 +532,9 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
 }
 // cat: pose sit | stand | walk | sleep. About 0.7 long. stripes: a colour, or null.
 export function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32), pose = 'sit', size = 1, seed = 2, sleepy = false, path, every = 10, phase = 0 } = {}) {
-  const pink = tone(P.roof, 0.35), stripe = (z) => { const k = Math.sqrt(1 - (z / 0.31) ** 2); return { roll: [[-1.2, -0.6, 0, 0.6, 1.2].map((a) => [Math.sin(a) * 0.195 * k, 0.29 + Math.cos(a) * 0.165 * k, z]), 0.026], color: stripes }; };
+  const pink = P.blush, stripe = (z) => { const k = Math.sqrt(1 - (z / 0.31) ** 2); return { roll: [[-1.2, -0.6, 0, 0.6, 1.2].map((a) => [Math.sin(a) * 0.195 * k, 0.29 + Math.cos(a) * 0.165 * k, z]), 0.026], color: stripes }; };
   return beast({
-    kind: 'cat', hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, tailAt: [0, 0.3, -0.29], tailUp: -0.3,
+    kind: 'cat', hip: 0.17, rear: -0.18, legLen: 0.17, head: [0, 0.45, 0.3], face: 0.2, faceAt: [0, 0.025, 0.135], cheeks: null, ball: [0.17, 0.15, 0.15, 0, -0.025, -0.135], mouth: { y: -0.36, size: 0.72, on: [0.1, 0.052, 0.05, 0, -0.08, -0.015] }, brow: tone(stripes ?? fur, -0.4), tailAt: [0, 0.3, -0.29], tailUp: -0.3,
     body: [{ ball: [0.19, 0.16, 0.31], at: [0, 0.29, 0], color: fur }, { ball: [0.13, 0.11, 0.09], at: [0, 0.27, 0.21], color: belly }, { ball: [0.14, 0.07, 0.22], at: [0, 0.17, 0.02], color: belly }, ...(stripes ? [-0.12, 0, 0.12].map(stripe) : [])],
     headL: [{ ball: [0.17, 0.15, 0.15], color: fur }, ...sides((s) => [{ cone: [0.075, 0.14], at: [s * 0.1, 0.08, -0.01], rot: [0, 0, -s * 0.35], color: fur }, { cone: [0.045, 0.1], at: [s * 0.1, 0.09, 0.02], rot: [0, 0, -s * 0.35], color: pink },
       { ball: [0.055, 0.045, 0.045], at: [s * 0.04, -0.055, 0.12], color: belly }]), { ball: [0.03, 0.022, 0.02], at: [0, -0.012, 0.152], color: pink }, ...(stripes ? [{ roll: [[[0, 0.1, 0.11], [0, 0.15, 0]], 0.022], color: stripes }] : [])],
@@ -528,10 +546,10 @@ export function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32
 // dog: pose stand | sit | walk | wag | sleep. About 0.8 long. patch: colour of a patch on its back.
 export function dog({ fur = tone(P.wood, 0.3), ears = tone(P.wood, -0.15), patch = tone(P.wood, -0.1), belly = P.cream, pose = 'stand', size = 1, seed = 3, path, every = 10, phase = 0 } = {}) {
   return beast({
-    kind: 'dog', hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
+    kind: 'dog', hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, ball: [0.17, 0.16, 0.16, 0, -0.05, -0.135], mouth: { y: -0.52, size: 0.8, on: [0.1, 0.08, 0.11, 0, -0.1, -0.005] }, brow: tone(ears, -0.35), tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
     body: [{ ball: [0.2, 0.18, 0.33], at: [0, 0.34, 0], color: fur }, { ball: [0.13, 0.11, 0.1], at: [0, 0.32, 0.23], color: belly }, ...(patch ? [{ ball: [0.13, 0.1, 0.15], at: [0.08, 0.43, -0.06], rot: [0, 0, -0.4], color: patch }] : [])],
     headL: [{ ball: [0.17, 0.16, 0.16], color: fur }, { ball: [0.1, 0.08, 0.11], at: [0, -0.05, 0.13], color: belly }, { ball: [0.045, 0.035, 0.03], at: [0, -0.005, 0.235], color: P.ink },
-      ...sides((s) => [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }]), { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: tone(P.roof, 0.35) }],
+      ...sides((s) => [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }]), { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: P.blush }],
     legs: [[-0.1, 0.2], [0.1, 0.2], [-0.1, -0.2], [0.1, -0.2]],
     leg: [{ drum: [0.062, 0.056, 0.21], at: [0, -0.21, 0], color: fur }, { ball: [0.068, 0.045, 0.085], at: [0, -0.19, 0.025], color: belly }],
     tail: [{ roll: [[[0, 0, 0], [0, 0.08, -0.07], [0, 0.18, -0.09]], 0.045], color: fur }],
@@ -543,7 +561,7 @@ export function bird({ color = P.sky, belly = P.cream, beak = P.accent, pose = '
   body.add(M([{ ball: [0.12, 0.11, 0.15], at: [0, 0.16, 0], color }, { ball: [0.085, 0.075, 0.08], at: [0, 0.13, 0.07], color: belly }, { ball: 0.095, at: [0, 0.28, 0.09], color },
     { cone: [0.035, 0.09], at: [0, 0.27, 0.17], rot: [Math.PI / 2, 0, 0], color: beak }, { cut: [[[0, 0], [-0.08, -0.14], [0.08, -0.14]], 0.03], at: [0, 0.19, -0.13], rot: [-1.1, 0, 0], color: tone(color, -0.2) },
     ...sides((s) => [{ roll: [[[s * 0.04, 0.07, 0], [s * 0.04, 0, 0.02]], 0.016], color: beak }])], O));
-  const f = face({ size: 0.13, gap: 0.42, cheeks: null }); f.position.set(0, 0.3, 0.165); body.add(f);
+  const f = face({ size: 0.13, gap: 0.42, cheeks: null, head: [0.095, 0.095, 0.095, 0, -0.02, -0.075], mouthAt: false, skin: color, brow: tone(color, -0.5) }); f.position.set(0, 0.3, 0.165); body.add(f);
   const wings = sides((s) => { const g = new THREE.Group(); g.position.set(s * 0.09, 0.2, -0.01); g.add(M([{ ball: [0.12, 0.03, 0.085], at: [s * 0.09, 0, -0.01], color: tone(color, -0.12) }], O)); body.add(g); return [{ g, s }]; });
   const mv = mover(root, path, every, phase), ph = seed * 0.41 + phase;
   root.pose = pose; root.face = f;
@@ -557,7 +575,7 @@ export function bird({ color = P.sky, belly = P.cream, beak = P.accent, pose = '
     }
   };
   root.scale.setScalar(size);
-  return root;
+  return named(root, 'bird');
 }
 // fish: centred, swims toward +z with its tail wagging. path: [[x, y, z], ...] to swim around.
 export function fish({ color = P.accent, belly = P.cream, fin = P.roof, size = 1, seed = 5, path, every = 8, phase = 0 } = {}) {
@@ -570,7 +588,7 @@ export function fish({ color = P.accent, belly = P.cream, fin = P.roof, size = 1
   const mv = mover(root, path, every, phase), ph = seed * 0.3 + phase;
   root.tick = (t) => { if (mv) mv(t); tail.rotation.y = wave(t, 0.5, 0.5, ph); body.rotation.y = wave(t, 0.5, -0.08, ph); };
   root.scale.setScalar(size);
-  return root;
+  return named(root, 'fish');
 }
 function vehicle(lumps, wheels, R, w, o) {
   const root = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.012, grain: 3, boil: 0.25, seed: o.seed ?? 1 }; root.add(body);
@@ -587,10 +605,10 @@ function vehicle(lumps, wheels, R, w, o) {
 }
 // car: a little round car facing +z, 1.6 long. path: [[x, z], ...] to drive a loop every `every` seconds.
 export function car({ color = P.roof, trim = P.cream, glass = tone(P.sky, -0.1), size = 1, seed = 1, path, every = 8, phase = 0 } = {}) {
-  return vehicle([{ box: [0.84, 0.4, 1.56], at: [0, 0.14, 0], color, round: 0.16 }, { box: [0.74, 0.4, 0.86], at: [0, 0.46, -0.12], color, round: 0.15 },
+  return named(vehicle([{ box: [0.84, 0.4, 1.56], at: [0, 0.14, 0], color, round: 0.16 }, { box: [0.74, 0.4, 0.86], at: [0, 0.46, -0.12], color, round: 0.15 },
     { box: [0.78, 0.22, 0.66], at: [0, 0.57, -0.12], color: glass }, { box: [0.6, 0.24, 0.07], at: [0, 0.55, 0.3], rot: [-0.35, 0, 0], color: glass },
     ...sides((s) => [{ ball: 0.075, at: [s * 0.27, 0.38, 0.77], color: tone(trim, 0.4), glow: P.glow }, { ball: [0.06, 0.05, 0.03], at: [s * 0.3, 0.4, -0.78], color: P.roof, glow: P.roof }]),
-    ...[0.79, -0.79].map((z) => ({ roll: [[[-0.4, 0.2, z], [0.4, 0.2, z]], 0.06], color: trim }))], [[-0.4, 0.5], [0.4, 0.5], [-0.4, -0.5], [0.4, -0.5]], 0.2, 0.17, { size, seed, path, every, phase });
+    ...[0.79, -0.79].map((z) => ({ roll: [[[-0.4, 0.2, z], [0.4, 0.2, z]], 0.06], color: trim }))], [[-0.4, 0.5], [0.4, 0.5], [-0.4, -0.5], [0.4, -0.5]], 0.2, 0.17, { size, seed, path, every, phase }), 'car');
 }
 // van: kind van | bus. A van is 2.1 long, a bus 3.2. Windows glow at night.
 export function van({ kind = 'van', color = P.sky, trim = P.cream, stripe = P.accent, size = 1, seed = 1, path, every = 10, phase = 0 } = {}) {
@@ -600,7 +618,7 @@ export function van({ kind = 'van', color = P.sky, trim = P.cream, stripe = P.ac
     ...sides((s) => [{ ball: 0.08, at: [s * 0.33, 0.4, L / 2 + 0.01], color: tone(trim, 0.4), glow: P.glow }, ...Array.from({ length: n }, (_, i) => ({ box: [0.08, 0.32, (L - 0.9) / n - 0.1], at: [s * 0.5, 0.68, -L / 2 + 0.35 + (i + 0.5) * (L - 0.9) / n], color: glass, glow: P.glow }))]),
     ...(kind === 'bus' ? [{ box: [1.06, 0.1, L + 0.04], at: [0, H + 0.1, 0], color: trim }] : [])];
   const z = L / 2 - 0.42;
-  return vehicle(l, [[-0.46, z], [0.46, z], [-0.46, -z], [0.46, -z]], 0.22, 0.18, { size, seed, path, every, phase });
+  return named(vehicle(l, [[-0.46, z], [0.46, z], [-0.46, -z], [0.46, -z]], 0.22, 0.18, { size, seed, path, every, phase }), kind);
 }
 // bike: a fat-tyred bicycle facing +z, leaning when parked. path: rides a loop and spins its wheels.
 export function bike({ color = P.roof, tyre = P.ink, seat = P.wood, basket = null, size = 1, seed = 1, path, every = 9, phase = 0 } = {}) {
@@ -613,7 +631,7 @@ export function bike({ color = P.roof, tyre = P.ink, seat = P.wood, basket = nul
   const mv = mover(root, path, every, phase);
   root.tick = (t) => { const d = mv ? mv(t) : 0; ws.forEach((g) => { g.rotation.x = d / R; }); root.rotation.z = mv ? wave(t, 1.3, 0.04) : 0.12; };
   root.scale.setScalar(size);
-  return root;
+  return named(root, 'bike');
 }
 // boat: kind row | sail. Root at the waterline; it rocks. path: [[x, z], ...] to sail a loop.
 export function boat({ kind = 'row', color = P.roof, trim = P.cream, sail = P.cream, size = 1, seed = 1, path, every = 14, phase = 0 } = {}) {
@@ -625,7 +643,7 @@ export function boat({ kind = 'row', color = P.roof, trim = P.cream, sail = P.cr
   const mv = mover(root, path, every, phase), ph = seed * 0.33 + phase;
   root.tick = (t) => { if (mv) mv(t); root.position.y = (mv ? root.position.y : 0) + wave(t, 2.6, 0.03, ph); hull.rotation.set(wave(t, 4.1, 0.04, ph), 0, wave(t, 3, 0.07, ph)); };
   root.scale.setScalar(size);
-  return root;
+  return named(root, 'boat');
 }
 // lanterns: paper lanterns on a sagging string from `from` to `to`, swinging. poles: true puts a pole under each end.
 export function lanterns({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.35, n = 6, colors = [P.glow, P.roof], cord = P.ink, poles = true, seed = 1 } = {}) {
@@ -638,7 +656,7 @@ export function lanterns({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.35, n 
     g.add(s); return s;
   });
   g.tick = (t) => sets.forEach((s) => s.place((it) => ({ rot: [wave(t, 3.7, 0.07, it.ph), 0, wave(t, 3.1, 0.12, it.ph)] })));
-  return g;
+  return named(g, 'lanterns');
 }
 // rain: n drops falling over x × z from `top` to the ground (low may be a function (x, z) for roofs). avoid(x, z) keeps a spot dry.
 // streak stretches each drop (1 a round bead, 3 a long streak: what reads as rain on film). splash: a little crown where it lands.
@@ -658,7 +676,7 @@ export function rain({ x = [-5, 5], z = [-5, 5], n = 200, top = 6, low = 0, ever
     if (crown) crown.place((it) => { const s = (t / (every * it.k) + it.ph) % 1 * every * it.k, px = it.at[0] - 0.3, v = s < 0.3 ? s / 0.3 : 1;   // the 0.3 s after it lands
       return { at: [px, it.low + 0.01, it.at[2]], scale: s < 0.3 && far(px, it.low, it.at[2]) ? [it.scale * (0.6 + v * 0.7), it.scale * (1 - v * 0.8), it.scale * (0.6 + v * 0.7)] : 1e-4 }; });
   };
-  return g;
+  return named(g, 'rain');
 }
 // ripples: rings spreading over a puddle or pond while it rains (one draw). Place at the water's surface; w × d is the area.
 export function ripples({ w = 1, d = 0.6, n = 6, every = 1.1, color = tone(P.sky, 0.35), size = 1, seed = 1 } = {}) {
@@ -667,7 +685,7 @@ export function ripples({ w = 1, d = 0.6, n = 6, every = 1.1, color = tone(P.sky
   g.traverse((o) => { o.castShadow = false; });
   g.tick = (t) => g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, s = 0.3 + u * 1.7;
     return { at: [it.at[0], 0.005, it.at[2]], scale: [s, Math.max(1e-3, 1 - u), s] }; });
-  return g;
+  return named(g, 'ripples');
 }
 // drips: beads of water running down a pane in stops and starts (one draw). The pane is w wide and h tall in x × y,
 // facing +z, with its bottom centre at the origin: put it on the glass and turn it with the window.
@@ -677,13 +695,13 @@ export function drips({ w = 1, h = 1, n = 6, every = 4, color = '#f4f8ff', size 
   g.traverse((o) => { o.castShadow = false; });
   g.tick = (t) => g.place((it) => { const u = (t / (every * it.k) + it.ph) % 1, steps = 5, i = Math.floor(u * steps), f = u * steps - i, y = (i + smooth(0.65, 1, f)) / steps;   // hold, then slip
     return { at: [it.x + Math.sin(i * 2.1 + it.ph * 9) * 0.03, h * (0.95 - y * 0.85), 0.02], scale: u > 0.97 ? 1e-4 : it.s }; });
-  return g;
+  return named(g, 'drips');
 }
 // steam: little cotton puffs rising from `at` and shrinking away (cups, bowls, chimneys, kettles).
 export function steam({ at = [0, 0, 0], color = tone(P.cream, 0.5), size = 1, n = 4, every = 4, rise = 0.8 } = {}) {
   const g = scatter([{ ball: 0.16, color }, { ball: 0.12, at: [0.14, 0.05, 0], color }, { ball: 0.1, at: [-0.12, 0.06, 0.04], color }], Array.from({ length: n }, (_, i) => ({ at, ph: i / n })), { wobble: 0.02, grain: 5, boil: 0.8, mat: { rough: 1, sheen: 0.9, bump: 0.008 } });
   g.tick = (t) => g.place((it) => { const u = (t / every + it.ph) % 1; return { at: [at[0] + Math.sin(u * 5 + it.ph * 9) * 0.08 * size, at[1] + u * rise * size, at[2]], scale: (Math.sin(u * Math.PI) ** 0.7 * 0.6 + 0.001) * size, rot: u * 3 }; });
-  return g;
+  return named(g, 'steam');
 }
 
 // snow: living. Slow flakes that drift sideways (one draw). No flake comes within `near` of the lens, so none fills the frame.
@@ -695,17 +713,17 @@ export function snow({ x = [-6, 6], z = [-6, 6], n = 260, top = 7, low = 0, fall
   g.late = (t, stage) => { const c = stage.camera.position; g.place((it) => {
     const u = (t / (fall * it.k) + it.ph) % 1, px = it.at[0] + Math.sin(t * 0.9 + it.ph * 40) * drift, py = lerp(top, it.low, u), pz = it.at[2] + Math.cos(t * 0.7 + it.ph * 30) * drift * 0.7;
     return { at: [px, py, pz], scale: Math.hypot(px - c.x, py - c.y, pz - c.z) < near ? 1e-4 : it.s }; }); };   // shrunk, not moved: a hidden flake must not stretch the set's bounds
-  return g;
+  return named(g, 'snow');
 }
 // drift: a low heap of snow (or sand, or flour): static.
 export function drift({ w = 1.5, d = 1.2, h = 0.16, color = SNOW, seed = 1 } = {}) {
   const r = rng(seed);
-  return done([{ ball: [w / 2, h, d / 2], color }, { ball: [w * 0.3, h * 0.8, d * 0.3], at: [w * 0.28 * (r() - 0.3), h * 0.3, d * 0.2 * (r() - 0.5)], color }], 1, { wobble: 0.03, boil: 0, mat: 'cotton', seed });
+  return done([{ ball: [w / 2, h, d / 2], color }, { ball: [w * 0.3, h * 0.8, d * 0.3], at: [w * 0.28 * (r() - 0.3), h * 0.3, d * 0.2 * (r() - 0.5)], color }], 1, { wobble: 0.03, boil: 0, mat: 'cotton', seed }, 'drift');
 }
 // gift: a wrapped box with a ribbon and a bow, 0.4 across: static.
 export function gift({ size = 1, color = P.accent, ribbon = P.cream, seed = 1 } = {}) {
   const s = 0.4;
-  return done([{ box: [s, s * 0.8, s], color }, { box: [s * 1.1, s * 0.85, s * 0.2], color: ribbon }, { box: [s * 0.2, s * 0.85, s * 1.1], color: ribbon }, { ball: [s * 0.14, s * 0.1, s * 0.1], at: [-s * 0.11, s * 0.84, 0], color: ribbon }, { ball: [s * 0.14, s * 0.1, s * 0.1], at: [s * 0.11, s * 0.84, 0], color: ribbon }], size, { wobble: 0.015, grain: 4, boil: 0.15, seed });
+  return done([{ box: [s, s * 0.8, s], color }, { box: [s * 1.1, s * 0.85, s * 0.2], color: ribbon }, { box: [s * 0.2, s * 0.85, s * 1.1], color: ribbon }, { ball: [s * 0.14, s * 0.1, s * 0.1], at: [-s * 0.11, s * 0.84, 0], color: ribbon }, { ball: [s * 0.14, s * 0.1, s * 0.1], at: [s * 0.11, s * 0.84, 0], color: ribbon }], size, { wobble: 0.015, grain: 4, boil: 0.15, seed }, 'gift');
 }
 // snowman: living, 1.6 tall with the hat. Handles: .head (a group you can lift off: it carries .carrot, .eyes and .hat), .face, .scarf.
 export function snowman({ size = 1, scarf = P.accent, hat = P.ink, band = P.accent, color = '#f4f7ff', seed = 6 } = {}) {
@@ -718,7 +736,7 @@ export function snowman({ size = 1, scarf = P.accent, hat = P.ink, band = P.acce
   const head = new THREE.Group(); head.position.y = 1.26; root.add(head);
   head.add(M([{ ball: [0.23, 0.22, 0.22], color }], { ...O, wobble: 0.012, grain: 4 }));
   const carrot = M([{ cone: [0.05, 0.24], rot: [Math.PI / 2, 0, 0], color: '#f08a2c' }], { wobble: 0.006, grain: 6, boil: 0.3 }); carrot.position.set(0, -0.01, 0.19); head.add(carrot);
-  const eyes = new THREE.Group(), f = face({ size: 0.27, gap: 0.34 }); f.position.set(0, 0.03, 0.2); eyes.add(f); head.add(eyes);
+  const eyes = new THREE.Group(), f = face({ size: 0.27, gap: 0.34, head: [0.23, 0.22, 0.22, 0, -0.03, -0.2], mouthAt: { y: -0.36, size: 0.9 }, skin: color, brow: P.ink }); f.position.set(0, 0.03, 0.2); eyes.add(f); head.add(eyes);
   const hatM = hat ? M([{ drum: [0.24, 0.24, 0.035], color: hat }, { drum: [0.15, 0.17, 0.26], at: [0, 0.02, 0], color: hat }, { drum: [0.18, 0.186, 0.07], at: [0, 0.045, 0], color: band }], { wobble: 0.008, grain: 5, boil: 0.3 }) : null;
   if (hatM) { hatM.position.y = 0.16; hatM.rotation.z = -0.12; head.add(hatM); }
   Object.assign(head, { carrot, eyes, hat: hatM });
@@ -747,7 +765,7 @@ export function dancer({ robe = P.roof, trim = P.accent, apron = P.sky, crown, h
   head.add(M([{ ball: 0.17, color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.165], color: tone(skin, -0.12) },
     { drum: [0.44, 0.44, 0.05], at: [0, 0.12, 0], color: hat }, { ring: [0.44, 0.032], at: [0, 0.145, 0], rot: [Math.PI / 2, 0, 0], color: trim },
     { turn: [[0.16, 0], [0.13, 0.17], [0.06, 0.3], [0, 0.38]], at: [0, 0.15, 0], color: crown }, { ball: lead ? 0.07 : 0.055, at: [0, 0.53, 0], color: lead ? P.accent : trim }], { ...O, wobble: 0.008 }));
-  const f = face({ size: 0.2, gap: 0.34, cheeks: tone(P.roof, 0.45) }); f.position.set(0, -0.005, 0.165); head.add(f);
+  const f = face({ size: 0.2, gap: 0.34, cheeks: P.blush, head: [0.17, 0.17, 0.17, 0, 0.005, -0.165], mouthAt: { y: -0.25 }, skin, brow: tone(P.wood, -0.4) }); f.position.set(0, -0.005, 0.165); head.add(f);
   // ribbons hang from under the brim at the back and sides; they fly out with the skirt
   const rib = new THREE.Group(); rib.position.y = 1.14; body.add(rib);
   rib.add(M([Math.PI - 0.5, Math.PI + 0.5, Math.PI - 1.3, Math.PI + 1.3].map((a, k) => ({ roll: [[[Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3], [Math.sin(a) * 0.4, -0.25, Math.cos(a) * 0.4], [Math.sin(a) * 0.44, -0.6, Math.cos(a) * 0.44]], 0.032], color: [P.roof, P.sky, P.leaf, P.accent][(k + seed) % 4] })), O));
@@ -789,7 +807,7 @@ export function horn({ length = 2.3, color = tone(P.accent, -0.12), band = P.acc
     ...[0.15, 0.48, 0.8].map((k) => ({ ring: [R(k * L) + 0.012, 0.03], at: [0, 0, k * L], color: band })),
     { turn: [[0.11, 0], [0.13, 0.08], [0.18, 0.16], [0.25, 0.23], [0.26, 0.27], [0.2, 0.27], [0.12, 0.22]], at: [0, 0, L - 0.08], rot: X, color: band },
     { drum: [0.2, 0.2, 0.03], at: [0, 0, L + 0.13], rot: X, color: tone(color, -0.45) }];
-  return done(l, size, { wobble: 0.01, grain: 4, boil: 0.2 });
+  return done(l, size, { wobble: 0.01, grain: 4, boil: 0.2 }, 'horn');
 }
 // prayerWheel: living, a big red-and-gold prayer wheel on an axle: the drum 1.3 tall, 1.4 to the axle's knob. It turns in clay-frame steps.
 // house: true puts it in a small open-fronted shelter (walls in `wall`, a hipped roof, a gold finial), 2.6 tall, open to +z. Handle: .wheel.
@@ -824,7 +842,7 @@ export function prayerFlags({ from = [-2, 2.2, 0], to = [2, 2.2, 0], sag = 0.6, 
   // 'YXZ': the flutter turns each flag about the string, after the yaw that lines it up with the string
   g.tick = (t) => { const k = Math.floor(t * 12) / 12; flags.place((it) => ({ rot: [Math.sin(k * 3.1 + it.ph) * 0.35, it.rot, 0, 'YXZ'] })); };
   g.tick(0);
-  return g;
+  return named(g, 'prayer flags');
 }
 // flagPole: living, a tall pole with a long white banner down one side that swings in steps; base at y 0.
 export function flagPole({ h = 2.9, color = tone(P.cream, 0.45), pole = tone(P.cream, 0.2), tip = P.accent, seed = 1 } = {}) {

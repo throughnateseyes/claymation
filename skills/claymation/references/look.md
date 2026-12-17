@@ -7,9 +7,9 @@ command line, `capture.mjs my-scene apart` photographs the same frame with each 
 |---|---|---|---|
 | `twos` | The world updates 12 times a second, each pose held for two film frames | 12 fps | Smooth, like a video game |
 | `boil` | Each object swaps between three slightly different sculpts | `boil: 0.3` of the wobble | Looks like a moving statue |
-| `lumps` | Shapes pushed out of true by soft noise; a pressed seam where two lumps join | `wobble`: 3.5% of the object's radius | Machine-made, vinyl toy |
-| `prints` | Thumb dents that dent the outline, partial fingerprints, palm ridges along rolls, colour smears, all in world units | `bump` 0.028, size from `thumb` | Smooth plastic |
-| `fuzz` | Lint at the edges, stray fibres and dust from the table, light soaking in, soft sheen | `sheen` 0.3 | Hard edges, grey shadows |
+| `lumps` | Shapes pushed out of true by soft noise; a pressed seam where two lumps join, the clay flaring a little into it | `wobble`: 3.5% of the object's radius | Machine-made, vinyl toy |
+| `prints` | Thumb dents that dent the outline, partial fingerprints, palm ridges along rolls, tool marks on some lumps, small cracks and crumbs, colour smears, all in world units | `bump` 0.028, size from `thumb` | Smooth plastic |
+| `fuzz` | Lint at the edges, stray fibres and dust from the table, light soaking in and glowing through thin parts, soft sheen | `sheen` 0.3 | Hard edges, grey shadows |
 | `colour` | Saturated blocks of clay with faint kneading streaks, pigment flecks, a smear of the neighbour's colour at joins | authored per scene | Shows the form alone: use it to check lighting |
 | `lens` | Depth blur and a soft vignette | `focus: 1`, 24 to 30 degrees | Everything sharp, so it looks full-size |
 | `soft` | Cast shadows and contact darkening | on | Pieces float |
@@ -17,6 +17,23 @@ command line, `capture.mjs my-scene apart` photographs the same frame with each 
 | `grain` | Film grain, new every frame | 0.026 | Clean and digital |
 
 The three that matter most, in order: **the lens, the lumps, the frame rate.** If time is short, get those right.
+
+## Worked by hand: tools, cracks, marbling, thin clay
+
+All of this is on by itself, quietly, and follows `thumb` like the prints. Strokes show once a thumb is about 25 pixels
+on screen, stipple and cracks from about 70, and all of it fades out in wide shots. The options are in `sculpting.md`, "The finish of one lump".
+
+- **Tool marks.** About two thirds of the lumps bigger than half a thumb carry some: a knife scrape, the grooves of a rake, a
+  stippled patch or a finger drawn along. Heads (balls under two thumbs) stay clean, because a stroke across a face reads as a
+  wrinkle. For a hero that should look carved, `tools: 1.6`. For something freshly rolled and smooth, `tool: false`.
+- **Cracks and crumbs** sit on outside edges and beside joins, and only where they are a few pixels wide.
+- **Uneven colour.** Every lump drifts slightly warm and cool. `marble` is the loud version, two clays half kneaded together:
+  a planet, a toy ball, a gem, a fancy cake, one cat. Once or twice in a scene; everywhere, it fights the limited palette (law 5).
+- **Light through thin clay.** Parts thinner than a third of a thumb (ears, petals, sails, leaves, awnings) glow in their own
+  colour when the sun or a lamp is behind them. To use it, turn `sun` until the key light is behind the subject. A thin part stuck
+  flat on a bigger one does not glow.
+
+Phones and weak machines (the low tier) draw none of it except `marble`, and get a soft baked shadow in the joins instead. Stills and films always have it.
 
 ## Why low frame rate works
 
@@ -33,6 +50,8 @@ Very fast things (a bee, a propeller) can run on ones with `fps: 24` in settings
 | It looks | Likely cause | Fix |
 |---|---|---|
 | Like plastic | Prints too big or invisible, too glossy, or parts that only touch (no seam forms) | Set `thumb` so the hero is 2 to 5 thumbs tall. Remove `coat` and low `rough` |
+| Like smooth clumps, not much detail | The lumps are plain, or too far from the lens for the marks to show | Come closer, `tools: 1.5` on the hero, and more small parts pressed on |
+| Scratched, busy | Too many tool marks on one thing | `tools: 0.5` on the model, `tool: false` on the worst lump, or another `seed` |
 | Full-size, not miniature | Deep focus, low camera, thin parts | `focus: 1.3`, raise the camera, fatten every thin part |
 | Too blurry | Close camera | `focus: 0.6`, and give the shot a `focus` point on the subject |
 | Washed out | Pale colours plus strong light | Author colours one step darker and more saturated, or `exposure: 0.7` |
@@ -73,6 +92,8 @@ The kit warms and slightly lifts everything. Author a step darker and more satur
 | `haze` | 3x and 10x radius | `[near, far]` distance fade |
 | `duration` | 12 | Seconds, when there is no film. A film sets its own length: the sum of its cuts |
 | `fps` | 12 | Clay frames a second |
+| `loader` | true | Three clay balls that hop while the set is made. `false` leaves them out |
+| `batch` | true | Draws many models in one call. `false` draws them one by one, to find out if it is to blame for something |
 
 ## Night and lamps
 

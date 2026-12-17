@@ -169,6 +169,26 @@ export const AMBIENCES = {
   },
 };
 
+/* ---------- struck metal ---------- */
+// What makes a bell sound real and not like a synthesiser: its overtones are out of tune with each other, each one is really two
+// a hair apart (no casting is perfectly round) so it shimmers, the high ones die first, and the clapper itself is heard.
+// [times the pitch, loudness, how long it rings against the lowest]
+const CHURCH = [[0.5, 0.5, 1.6], [1, 0.8, 1], [1.19, 0.65, 0.8], [1.51, 0.3, 0.6], [2.01, 0.9, 0.55], [2.53, 0.3, 0.35], [3.02, 0.35, 0.28], [4.1, 0.25, 0.18], [5.35, 0.16, 0.12]];
+const HANDBELL = [[1, 1, 1], [2.41, 0.28, 0.5], [3.02, 0.5, 0.45], [4.47, 0.22, 0.26], [5.93, 0.2, 0.18], [7.6, 0.12, 0.11], [9.8, 0.08, 0.07]];
+const GONG = [[0.56, 0.35, 0.8], [1, 1, 1], [1.48, 0.45, 0.7], [2.09, 0.6, 0.6], [2.74, 0.5, 0.45], [3.39, 0.4, 0.35], [4.23, 0.35, 0.25], [5.4, 0.3, 0.17], [6.8, 0.22, 0.12], [8.7, 0.14, 0.08]];
+// f: the note. ring: seconds. hard: the clapper, 0 felt to 1 steel. clank: extra rattle. v: how hard it is hit
+function ring(A, t, f, { ring: len = 1.2, hard = 0.7, clank = 0, modes = HANDBELL, v = 1 }, out) {
+  const bus = A.g(0.34 * v); bus.connect(out);
+  for (const [k, a, d] of modes) {
+    const fk = f * k * (1 + (A.r() - 0.5) * 0.004), T60 = Math.max(0.05, len * d * 2.2) * (0.9 + A.r() * 0.2); if (fk > 15000) continue;
+    const lv = a * (k > 2 ? 0.35 + 0.65 * hard * v : 1) * (0.75 + A.r() * 0.5), split = (0.5 + A.r() * 1.6) / fk, soft = 0.0006 + (1 - hard) * 0.003;   // never struck in quite the same place twice
+    A.tone('sine', t, [[0, fk * (1 - split)], [T60, fk * (1 - split)]], [soft, 0, T60], lv * 0.6, bus); A.tone('sine', t, [[0, fk * (1 + split)], [T60, fk * (1 + split)]], [soft, 0, T60 * 0.85], lv * 0.42, bus);
+  }
+  A.burst(t, [0.0005, 0.001, 0.018 + 0.02 * (1 - hard)], 1.5 * (0.3 + hard), bus, A.f('bandpass', Math.min(9000, f * 5.2), 0.9));   // the clapper
+  A.burst(t, [0.001, 0.002, 0.05], 0.9, bus, A.f('bandpass', Math.max(160, f * 0.42), 2.5));                                        // the body it hangs on
+  if (clank) A.burst(t + 0.012 + A.r() * 0.01, [0.0005, 0.001, 0.03], 0.7 * clank, bus, A.f('bandpass', f * 8.5, 3));                // it bounces once
+}
+
 /* ---------- clay foley: one-shots ---------- */
 // cue options: level, pitch (1 = normal), pan (-1 to 1)
 export const CUES = {
@@ -183,7 +203,13 @@ export const CUES = {
   footstep: (A, t, p, out) => { A.tone('sine', t, [[0, 110 * p], [0.09, 55 * p]], [0.004, 0.01, 0.12], 0.9, out); A.burst(t, [0.004, 0.01, 0.07], 0.6, out, A.f('lowpass', 700 * p)); },
   whoosh: (A, t, p, out) => { const [bp] = A.burst(t, [0.22, 0.05, 0.35], 1.2, out, A.f('bandpass', 300, 1.2)); A.glide(bp.frequency, t, [[0, 300 * p], [0.26, 2200 * p], [0.6, 500 * p]]); },
   drip: (A, t, p, out) => { A.tone('sine', t, [[0, 800 * p], [0.025, 2000 * p], [0.15, 1600 * p]], [0.001, 0.01, 0.15], 1, out); A.tone('sine', t, [[0, 400 * p], [0.04, 300 * p]], [0.001, 0.005, 0.04], 0.25, out); },
-  bell: (A, t, p, out) => [[1, 1, 2.2], [2.76, 0.5, 1.4], [5.4, 0.25, 0.8], [8.93, 0.12, 0.4]].forEach(([k, a, d]) => A.tone('sine', t, [[0, 1046 * p * k], [d, 1046 * p * k]], [0.002, 0, d], a * 0.6, out)),
+  // bells, see ring(): a small brass hand bell, a tram's foot gong, a buoy far out
+  bell: (A, t, p, out) => ring(A, t, 1180 * p, { ring: 1.6, hard: 0.8, modes: HANDBELL }, out),
+  tram: (A, t, p, out) => ring(A, t, 640 * p, { ring: 1.5, hard: 1, clank: 1, modes: GONG }, out),
+  buoy: (A, t, p, out) => {                                                              // the swell throws the clappers about: two or three uneven knocks, heard over water
+    const lp = A.f('lowpass', 1500), g = A.g(0.9); A.chain(lp, g, out);
+    let s = t; for (let i = 0, n = 2 + Math.floor(A.r() * 2); i < n; i++) { ring(A, s, 392 * p, { ring: 1.5, hard: 0.35, modes: CHURCH, v: i ? 0.45 + A.r() * 0.3 : 1 }, lp); s += 0.42 + A.r() * 0.5; }
+  },
   purr: (A, t, p, out) => {
     const g = A.g(0), am = A.g(0.5), lfo = A.osc('sine', 24 * p);
     A.burst(t, [0.3, 0.9, 0.5], 1.6, am, A.f('lowpass', 240 * p)); am.connect(g).connect(out);
@@ -204,7 +230,12 @@ export const MUSIC = {
   night: { bpm: 70, key: 'E', scale: 'minor', prog: [0, 5, 2, 6], lead: 'musicbox', dens: 0.36, arp: null, pad: 0.9, bass: 0.8 },
 };
 const INSTR = {
-  musicbox(A, t, f, d, v, out) { [[1, 1, 1.6], [2, 0.3, 0.8], [4.2, 0.12, 0.25]].forEach(([k, a, dec]) => A.tone('sine', t, [[0, f * k], [dec, f * k]], [0.002, 0, dec], a * v, out)); A.burst(t, [0.001, 0, 0.006], 0.05 * v, out, A.f('highpass', 5000)); },
+  // a steel tooth plucked by a pin, on a small wooden box: a soft body, a glassy edge that is gone at once, the pin, and the box
+  musicbox(A, t, f, d, v, out) {
+    const w = (A.r() - 0.5) * 0.003, lp = A.f('lowpass', Math.min(9000, f * 7)); lp.connect(out);
+    [[1 + w, 0.62, 1.15], [1 + w + 0.9 / f, 0.34, 0.9], [2.003, 0.1, 0.4], [3.01, 0.05, 0.22], [6.27, 0.09 + 0.06 * A.r(), 0.07]].forEach(([k, a, dec]) => A.tone('sine', t, [[0, f * k], [dec, f * k]], [0.0012, 0, dec * (0.85 + A.r() * 0.3)], a * v, lp));
+    A.burst(Math.max(0, t - 0.004), [0.001, 0.001, 0.012], 0.16 * v, out, A.f('bandpass', 3400, 1.2)); A.burst(t, [0.001, 0.002, 0.05], 0.5 * v, out, A.f('bandpass', 310, 3));
+  },
   marimba(A, t, f, d, v, out) { A.tone('sine', t, [[0, f], [0.5, f]], [0.003, 0, 0.45], v, out); A.tone('sine', t, [[0, f * 3.93], [0.1, f * 3.93]], [0.002, 0, 0.08], 0.15 * v, out); },
   pluck(A, t, f, d, v, out) {
     const lp = A.f('lowpass', 4000, 2), g = A.g(1); lp.connect(g).connect(out); A.glide(lp.frequency, t, [[0, Math.min(9000, f * 8)], [0.25, f * 1.2]]);
@@ -252,6 +283,7 @@ function compose(A, mood, o, out) {
 // soundFor(stage, reel, cam) is made on first use of stage.sound. reel() and cam() read the stage's film and camera.
 export function soundFor(stage, reel = () => [], cam = () => ({})) {
   const amb = [], cues = [], shots = {}, listen = [];
+  const mix = { music: 1, ambience: 1, cues: 1 };                                        // Edit mode's levels, over the scene's own
   let music = null, version = 0, cache = null, live = null, muted = false;
   const hold = typeof location !== 'undefined' && new URLSearchParams(location.search).has('hold');
   const touch = () => { version++; if (!hold && typeof addEventListener !== 'undefined' && !api.armed) { api.armed = true; addEventListener('click', start); addEventListener('keydown', start); } return api; };
@@ -279,14 +311,15 @@ export function soundFor(stage, reel = () => [], cam = () => ({})) {
     // per-shot level on ambience and cues (music is not in the room, so it stays put); a 40 ms ramp at each cut
     const lv = levels(); scene.gain.value = lv[0][1];
     if (lv.length > 1) { const pts = []; for (const [t0, v] of lv) A.at(t0, (t) => pts.push([t, v])); pts.sort((a, b) => a[0] - b[0]); let prev = lv[lv.length - 1][1]; scene.gain.setValueAtTime(prev, 0); for (const [t, v] of pts) { scene.gain.setValueAtTime(prev, Math.max(0, t - 0.02)); scene.gain.linearRampToValueAtTime(v, t + 0.02); prev = v; } }
-    for (const a of amb) {
+    for (const b of amb) {
+      const a = { ...b, level: b.level * mix.ambience };
       const g = A.g(a.level * 0.5); g.connect(scene);
       if (a.from > 0 || a.to < L) { g.gain.value = 0; A.at(a.from, (t) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a.level * 0.5, t + a.fade); }); A.at(a.to - a.fade, (t) => { g.gain.setValueAtTime(a.level * 0.5, t); g.gain.linearRampToValueAtTime(0, t + a.fade); }); }
       AMBIENCES[a.name](A, a, g);
     }
-    if (music) { const g = A.g(music.level * 0.45); g.connect(master); g.connect(A.g(0.5)).connect(verb); compose(A, music.mood, music, g); }
+    if (music) { const g = A.g(music.level * mix.music * 0.45); g.connect(master); g.connect(A.g(0.5)).connect(verb); compose(A, music.mood, music, g); }
     for (const q of cues) for (let at = q.at; at < (q.every ? L : q.at + 1e-9); at += q.every || 1) A.at(at, (t) => {
-      const g = A.g(q.level * 0.7); A.chain(g, A.pan(q.pan), scene); g.connect(A.g(0.25)).connect(verb); CUES[q.name](A, t, q.pitch, g);
+      const g = A.g(q.level * mix.cues * 0.7); A.chain(g, A.pan(q.pan), scene); g.connect(A.g(0.25)).connect(verb); CUES[q.name](A, t, q.pitch, g);
     });
     const out = await c.startRendering(), N = Math.round(L * SR), buf = new AudioBuffer({ numberOfChannels: 2, length: N, sampleRate: SR }), s0 = Math.round(PRE * SR);
     let peak = 0; for (let ch = 0; ch < 2; ch++) { const d = out.getChannelData(ch).subarray(s0, s0 + N); for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(d[i])); }
@@ -330,6 +363,8 @@ export function soundFor(stage, reel = () => [], cam = () => ({})) {
     music(mood, o = {}) { if (mood) need(MUSIC, mood, 'music mood'); music = mood ? { mood, level: 0.5, ...o } : null; return touch(); },
     // shot(name, level): ambience and cues play at this level while that shot is on screen
     shot(name, level) { shots[name] = level; return touch(); },
+    // mix({ music, ambience, cues }): turn each up or down over the scene's own levels (1 as written, 0 off). Returns them, and what the scene has
+    mix(o) { if (o) { for (const k in mix) if (Number.isFinite(o[k])) mix[k] = Math.max(0, o[k]); version++; } return { ...mix, has: { music: !!music, ambience: amb.length > 0, cues: cues.length > 0 } }; },
     get active() { return amb.length > 0 || cues.length > 0 || !!music; },
     get playing() { return !!live && !muted; },
     get muted() { return muted; },

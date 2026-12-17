@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # Claymation
@@ -164,6 +164,14 @@ and films.
 - **Pose to pose.** Anyone who acts holds a pose, then gets to the next in a few frames. Write the poses as a list
   with `beats()` from `lib/clay-acting.js` and apply them with `person.strike()`; never ease a character from one
   value to another with `smooth()` or `wave()`, which looks computer-made. See Acting in `references/props.md`.
+- **Faces.** Mouths, brows and lids are swapped like a puppet's: `p.face.act({ feel: 'worried' })`, and
+  `mouth: talk(t - 2, 'So this is Paris!')` moves the mouth to the words. See Faces in `references/props.md`.
+- **Other materials.** Real puppet sets are not all clay. Felt, wool, wire, paper, card and cloth are in
+  `lib/clay-craft.js`: a felt hat or a paper flag beside the clay makes both look more real. Two or three pieces a scene.
+- **Not everyone bald, not everyone alike.** Choose `style` (hair) and `skin` for each person separately. Never cycle two
+  lists of the same length together: the same skin always gets the same hair. `none` is a choice, not a default.
+- **Name what a user may want to change:** `cafe.name = 'café'`. The kit's props name themselves; what you sculpt does not,
+  and the page's Edit button then calls it "Piece 34".
 - **Physics.** Things that fall, bounce, roll or splat: `physics()` in `lib/clay-physics.js` works the motion out once
   and plays it back, so it still films exactly. See Physics in `references/motion-and-film.md`.
 - **Nothing flush.** Two surfaces at the same depth flicker. Sink a part a third of a thumb into its neighbour or
@@ -172,6 +180,8 @@ and films.
   something. Armless stand-ins (`figure`, your own seated lumps) only where they are smaller than a thumb on screen.
 - **Buildings in crowds get real colours.** Four or more: sand, slate, terracotta, ochre, steel, not pastels, which read
   as white in warm light. Vary their widths as well as heights, and colour each roof from its own wall.
+- **Flying rigs (optional).** `stage.rigs()` leaves in the sticks that hold up whatever flies, as if nobody painted them
+  out. Off by default; offer it when something flies. See "Flying rigs" in `references/motion-and-film.md`.
 - **Sound (optional).** `stage.sound.ambience('rain')`, `stage.sound.music('sleepy')`, `stage.sound.cue(11.9, 'drip')`.
   It loops with the film and goes into the MP4. Names are in `references/sound.md`.
 
@@ -260,9 +270,11 @@ say go. Hands-off: render straight away.
   opens in any browser (three.js still loads from the web). Hand it over with whatever else was asked, film included,
   and say the live page from step 4 is still open. The page has cameras, Walk inside, Drag to look, frame shape (wide,
   phone, square), time of day, "Take it apart" switches with a Bounce light slider, Save video in the shape on screen,
-  and the Director: a timeline drawer where the user retimes, reorders and reframes the cuts. Press H to hide the controls.
+  the Director (a timeline drawer where the user retimes, reorders and reframes the cuts) and Edit: click anything in the
+  set to move, turn, resize, recolour, copy or delete it. Tell the user about both: they need no agent and no tokens.
+  Press H to hide the controls.
   Their edits land in `my-scene/director.json` and every render uses them; read it before changing the film (see
-  `references/motion-and-film.md`, "The Director").
+  `references/motion-and-film.md`, "The Director" and "Edit mode").
 - **To put it online:** copy the project folder, or that one file, to any static host.
 - **3D model:** `node <this skill>/scripts/capture.mjs my-scene glb` writes a .glb for Blender or a game engine (shape,
   colours and cameras; the clay finish stays in the kit).
@@ -284,7 +296,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 | `references/gallery.md` | Before sculpting and when judging: six finished scenes, what was asked, why they work |
 | `references/look.md` | The frame looks like plastic, flat, washed out or full-size; a mood of your own; knitted clothes, cotton snow |
 | `references/photos.md` | There are reference photos, given or found: reading them, colours, a shot per photo, comparing |
-| `references/props.md` | Always, before sculpting: the ready-made props and their options |
+| `references/props.md` | Always, before sculpting: the ready-made props and their options, faces and talking, felt, wool, paper and wire |
 | `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
 | `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |
 | `references/sound.md` | Adding ambience, cues or music |

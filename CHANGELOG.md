@@ -1,6 +1,37 @@
 # Changes
 
-## Unreleased
+## 0.11.0 (2026-12-17)
+**Change the scene yourself**
+- New: Edit mode, a button on the page. Click anything in the set to move, turn, resize, recolour, hide, copy or delete it, or
+  change one colour everywhere, the time of day and the sound levels. Undo, redo and a list of changes. Saved in
+  `director.json`, so films, stills and the single file use the edits. No agent and no tokens needed.
+
+**Much faster to open, lighter to run**
+- The first picture comes in 2 to 3 seconds where it took 6 to 10 (four scenes, one desktop with an RTX 5070, fresh browser).
+  Shaders are made side by side before the first frame, and the sculpting is quicker. Three clay balls hop while you wait.
+- 2 to 6 times fewer draw calls: models that share a material are drawn together (`clay-batch.js`). On low and medium quality,
+  small far things also use fewer triangles and the lens blur is cheaper. Not yet tried on a real phone.
+- A page that stays slow now drops a quality level by itself, with no stall. Stills from a low-quality page are full quality.
+
+**The clay looks more worked**
+- Knife shaving, rake lines, wire cuts, ragged seams, small cracks where clay dries first, and light through thin clay.
+  `marble` half-mixes two colours. Lump options `tool`, `tools`, `marble` and `thin`. Hands and noses are rounder.
+- New: `clay-craft.js`, the other materials of a puppet set: felt, wool, fluff, wire, paper, card and cloth, with ready pieces
+  (`feltHat`, `knitScarf`, `wireGlasses`, `bunting`, `tableCloth`).
+
+**People**
+- Faces swap mouths, brows and lids like a real stop-motion puppet: 17 mouths, six whole feelings, and `talk()` moves the mouth to the words.
+- Seven more hairstyles: crop, afro, coils, locs, braids, ponytail and long.
+
+**Flying, sound and fixes**
+- New: flying rigs. `stage.rigs()`, the "Flying rigs" switch on the page, or `--set rigs=1` leaves in the sticks, steel arms
+  or threads that hold up whatever flies. It finds the fliers by itself, so a thrown ball gets a stick for just the frames it
+  is in the air. Off by default; adds two or three draw calls.
+- Bells sound struck, not synthesised: out-of-tune overtones that die at their own speed, a shimmer, the clapper, and no two
+  strikes alike. `bell` is redone, `tram` (a cable car's gong) and `buoy` are new, and the music box is now a plucked steel tooth.
+- Fix: cheeks and tongues took their colour from the roof, so a scene with blue roofs had blue cheeks. They have their own
+  palette role now, `blush`.
+- Fix: every character blinked in the same frame, and an expression set with `strike()` showed its eyes one frame late.
 - Fix: `--final` renders of night scenes could come out black, or as a small picture in a black frame, on some headless
   GPUs. One sample that overflowed to not-a-number blackened the whole average and stayed for the next frame. Such
   samples are now dropped, bright ones capped, and the first sample never reads the old buffer. Found on the Times

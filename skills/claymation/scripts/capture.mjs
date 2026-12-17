@@ -131,6 +131,7 @@ try {
   await run(AUDIT);
   const nums = await run('__clay.measure()'); Object.assign(report, { buildMs: await run('__clay.buildMs') }, nums);   // kept for --json
   console.log('built in', report.buildMs, 'ms', JSON.stringify(nums));
+  report.edits = await run('__clay.editNotes ?? []'); for (const n of report.edits) console.log('note', 'saved edits ·', n);   // an edit (Edit mode) whose thing scene.js no longer has
   const tag = opt.name ? opt.name + '-' : opt.shot ? opt.shot + '-' : '';   // --shot hero writes hero-still-0.jpg, so stills of different shots do not overwrite each other
   let stills = 0;
   const still = async (name, t) => {
