@@ -244,10 +244,12 @@ export function feltCoat({ color = P.sky, thread = P.cream, button = P.wood, siz
   const buttons = assemble([0.34, 0.47, 0.6].flatMap((y) => { const a = to - 0.2, at = on(a, y, 0.006), tilt = y > 0.55 ? -0.35 : -0.15, put = (q, z = 0) => shift(shift(q, [0, 0, 0], [0, 0, z]), at, [tilt, a - TAU, 0]); return [put(disc), ...[0.75, -0.75].map((z) => put(strand([[-0.013, 0, 0.013], [0, 0, 0.018], [0.013, 0, 0.013]], 0.004, thread, { sides: 4, seg: 3 }), z))]; }), 'card', { wobble: 0.001, seed });
   return group('felt coat', size, m, buttons);
 }
-// feltSleeve: goes over the kit's arm (origin at the shoulder).
-export function feltSleeve({ color = P.sky, thread = P.cream, seed = 1 } = {}) {
-  return assemble([turned([[0.082, -0.285], [0.098, -0.2], [0.094, -0.1], [0.07, 0.01], [0, 0.048]], color, { nu: 22, nv: 10 }), turned([[0.066, -0.28], [0.082, -0.285]], color, { nu: 22, nv: 1 }),
-    sewn(between(16, 0, TAU, (a) => [Math.sin(a) * 0.093, -0.255, Math.cos(a) * 0.093]), thread, 0.005)], 'felt', { wobble: 0.003, seed, hairs: { n: 220, len: 0.014, w: 0.0017 } });
+// feltSleeve: goes over the kit's arm (origin at the shoulder). part: 'upper' (to the elbow) or 'fore' (origin at the elbow), so it bends; without one, a straight arm's.
+export function feltSleeve({ color = P.sky, thread = P.cream, seed = 1, part = null } = {}) {
+  const o = { wobble: 0.003, seed, hairs: { n: part ? 130 : 220, len: 0.014, w: 0.0017 } }, cuff = part === 'fore' ? 0.155 : 0;
+  if (part === 'upper') return assemble([turned([[0, -0.25], [0.05, -0.236], [0.086, -0.18], [0.094, -0.1], [0.072, 0.01], [0, 0.056]], color, { nu: 22, nv: 12 })], 'felt', o);
+  return assemble([turned([[0.082, cuff - 0.285], [0.096, cuff - 0.2], ...(part ? [[0.09, 0], [0.056, 0.07], [0, 0.09]] : [[0.094, -0.1], [0.07, 0.01], [0, 0.048]])], color, { nu: 22, nv: 10 }), turned([[0.066, cuff - 0.28], [0.082, cuff - 0.285]], color, { nu: 22, nv: 1 }),
+    sewn(between(16, 0, TAU, (a) => [Math.sin(a) * 0.093, cuff - 0.255, Math.cos(a) * 0.093]), thread, 0.005)], 'felt', o);
 }
 
 /* ---------- wool ---------- */

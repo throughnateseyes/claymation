@@ -14,7 +14,7 @@ value, and never call `Math.random()` there. The film renders frames out of orde
 | `track(points, closed).at(u, obj)` | drive along a path, facing forwards. `u` goes 0 to 1 |
 | `smooth(a, b, t)` | 0 before `a`, 1 after `b`, eased between: use it to time story beats |
 | `bump(a, b, c, d, t)` | fades in from a to b and out from c to d |
-| `toss(obj, from, to, t, at, seconds, height)` | throws obj along an arc at time `at`; hidden before and after. People have `throwAt`, `duck`, `lift`, `hold`: see `props.md` |
+| `toss(obj, from, to, t, at, seconds, height)` | throws obj along an arc at time `at`; hidden before and after. People have `throwAt`, `reach`, `take`, `watch`, `walkTo`, `duck`, `lift`, `hold`: see `props.md` |
 
 ## Making it feel like stop-motion
 

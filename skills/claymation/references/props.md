@@ -25,7 +25,8 @@ const kid = person({ pose: 'walk', path: [[-3, 0], [3, 0], [3, 2]], every: 10 })
 - **Living props** return a Group with `.tick(t)`; `stage.add(it)` runs it. Change `.pose` any time (pure in `t`).
   `path: [[x, z] | [x, y, z], ...]` + `every` (seconds a lap) + `phase` drive it round a loop (open paths jump back).
   Handles for acting: `.face` (kit face: `act({ open, mouth, feel })`, see Faces), `.head`, `.arms[0|1]`, `.legs`, `.tail`.
-  To add an action: `stage.add(p, (t) => { p.tick(t); p.arms[1].rotation.x = -1.2; })`.
+  To add an action: `stage.add(p, (t) => { p.tick(t); p.strike({ lift: 0.45 }); })`. Walkers take steps that match their speed and their feet
+  stay where they land, so pick `every` for a believable pace: about 1 unit a second is a walk, 2 is a run.
 - **Colours**: palette roles `ground leaf wood wall roof accent cream ink sky glow skin stone blush`. Every colour option
   defaults to a role, so a scene stays in its palette; `tone(hex, k)` gives a lighter (k > 0) or darker shade.
 - **Night**: windows, lamps, lanterns, headlights and the moon glow by themselves. Real light needs `stage.lamp`;
@@ -62,7 +63,7 @@ In a `crowd` they cost about 60%.
 | `puddle` | wet oval with lamp-colour glints. Sit it on top of the floor (paving is often 0.05 to 0.1 thick, and hides a puddle at 0) | `w`, `d`, `glints` (a list of colours) | 1 k |
 | `bowl` / `cup` / `bread` / `fruit` | food: bowl 0.44 across, mug 0.25 tall | bowl `fill` noodles, rice, soup; cup `kind` mug, tea; bread `kind` loaf, bun, baguette; fruit `kind` apple, orange, pear, banana, grapes | 0.5 to 3 k |
 | `figure` | far-away person for crowds, 1 tall | `top`, `skin`, `hair`, `umbrella` colour | 3 to 7 k |
-| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, curly, crop, afro, coils, locs, braids, ponytail, long, cap, or none (bald: pick it on purpose, never by cycling a list); `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted clay (`knit: false` for plain clay, `knit: 'chunky'` for real wool). Not clay: `hat: 'felt'`, `coat` (a colour: a felt coat with sleeves), `glasses: true` (wire). `brows: true` (or a colour) for a face that always has eyebrows | 12 k (12 to 14); 40 k (20) in felt coat, hat, scarf and glasses |
+| `person` | living: person with a face, 1.1 tall | `pose` stand, wave, walk, sit, cheer, sleep; `style` bob, bun, curly, crop, afro, coils, locs, braids, ponytail, long, cap, or none (bald: pick it on purpose, never by cycling a list); `top`, `bottom`, `skin`, `hair`, `umbrella`, `path`; `hat` bobble, beanie, top + `hatColor`; `scarf` (a colour). Hats and scarves are knitted clay (`knit: false` for plain clay, `knit: 'chunky'` for real wool). Not clay: `hat: 'felt'`, `coat` (a colour: a felt coat with sleeves), `glasses: true` (wire). `brows: true` (or a colour) for a face that always has eyebrows | 16 k (16 to 18); 45 k (26) in felt coat, hat, scarf and glasses |
 | `cat` | living: cat, 0.7 long | `pose` sit, stand, walk, sleep; `fur`, `belly`, `stripes` (or null) | 12 k (10) |
 | `dog` | living: dog, 0.8 long | `pose` stand, sit, walk, wag, sleep; `fur`, `ears`, `patch` | 10 k (10) |
 | `bird` | living: small bird | `pose` perch (hops, pecks), fly (flaps; give `path` with y) | 5 k (6) |
@@ -121,7 +122,8 @@ stage.add(monk, (t) => { monk.tick(t); monk.strike({ lift: 0.45, look: 0 }); piv
 
 A clay animator holds a pose, then gets to the next one in a few frames: a small move the wrong way first, a fast
 move, a little too far, and it settles. Write the poses as a list of beats and let `beats()` do the rest.
-People have `.hands[0|1]`, `.body`, `.head`, `.hat`. Call `strike` and `throwAt` after `p.tick(t)`; each is pure in `t`.
+People have `.hands[0|1]`, `.elbows[0|1]`, `.body`, `.head`, `.hat`. Call `strike`, `throwAt` and the rest after `p.tick(t)`; each is pure in `t`.
+Their feet stay planted and their knees bend, whatever the body does. Arm and hand 1 are their left, 0 their right: use the one nearer the thing.
 
 ```js
 import { toss } from './lib/claykit.js';
@@ -149,6 +151,7 @@ kid.hold(lantern);                                      // once, while building:
 | `duck`, `flinch` | 0 to 1: down behind something with hands over the head; knocked back and squashed |
 | `lift` | 0 to 1 for both arms (0.45 carries in front, 1 is overhead), or `[arm 0, arm 1]` |
 | `swing` | `[arm 0, arm 1]`, radians forward |
+| `elbows` | radians for both, or `[arm 0, arm 1]`: 0 straight, 2.4 folded |
 | `lean`, `sway`, `twist`, `up` | the body: radians forward, sideways, round; height off the ground |
 | `squash` | 0.2 is a fifth shorter and wider (a dip before a jump or a cheer); negative stretches |
 | `look`, `nod`, `tilt` | the head, radians |
@@ -170,6 +173,34 @@ Rules that make it read as hand-animated:
 - Any numbers can be beats, not only a person's: `const p = beats([[0, { x: -0.4 }], [0.8, { x: 0 }, { move: 0.5 }]])(t)`
   moves a pushed ball in shoves instead of a glide. `step(t, 2)` holds time for two frames, for background characters.
 - `kid.duck(k)`, `kid.lift(k, arm)` and `kid.flinch(k)` still work directly for a pose that never changes.
+
+### Reach, take, look, arrive
+
+Never work out an arm angle by hand. Say what the hand goes to and the arm finds its own way there, elbow and all.
+
+```js
+const mug = put(stage, cup(), [-0.22, 0.52, 0.02]);                     // on the table
+const sip = beats([[0, { hold: [0.2, 0.6, 0.3] }], [4.4, { hold: [0.12, 0.86, 0.33] }, { back: 0 }], [5.2, { hold: [0.2, 0.6, 0.3] }, { back: 0 }]]);
+stage.add(kid, (t) => {
+  kid.tick(t);
+  kid.walkTo(t, [[-3, 0.7], [-1.6, 0.3], [-0.68, 0.14]], 0, 2.5);       // in from the left, standing at the table by 2.5
+  kid.watch(mug, bump(2.4, 2.7, 6, 6.3, t));                            // looks before reaching: the eyes lead
+  kid.take(t, mug, { at: 3.2, until: 6, hold: sip(t).hold });           // picks it up at 3.2, drinks, puts it back by 6
+});
+stage.add(dog, (t) => { dog.tick(t); dog.watch(mug); });                // cats and dogs can watch too
+```
+
+| Call | Does |
+|---|---|
+| `reach(target, k, hand)` | the palm goes to the target. `k` 0 to 1 is how far along (a `beats()` channel). `hand` 0, 1 (default) or `'both'`, one each side of a thing |
+| `take(t, thing, { at, until, to, hand, hold })` | picks the thing up at second `at`, carries it, puts it down at `to` (default: where it lay) by `until`. It lies still before and after. `hold` is where the hand carries it, from the body: `[side, height, front]`; the mouth is about `[0.12, 0.86, 0.33]` |
+| `watch(target, k)` | eyes first, then the head, as far as a neck turns. People, cats and dogs |
+| `walkTo(t, path, from, to)` | stands at the start of `path`, walks it between those seconds, stands at its end, feet together. True while walking. For someone who arrives and then acts; use `pose: 'stand'` |
+
+A target is `[x, y, z]` in the world or an object: a character means their face, anything else its middle. An arm is about a third
+of a unit long (0.45 with a stretch), so stand people close to what they touch: `check` says `a hand stops 0.2 short of what it
+reaches for` when they are not. Call `strike` with a `lean` before `reach`, not after, or the hand moves off its target. Have
+people look at whoever is acting: `watch` on two or three bystanders ties a scene together more than any prop.
 
 `kid.handAt()` is where the hand is now, for a toss that starts exactly there. Whatever someone carries should sit on
 the hands and clear their own coat and whatever they stand next to: stand them a step out and turn them three-quarters

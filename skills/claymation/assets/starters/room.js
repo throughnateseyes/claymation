@@ -11,7 +11,8 @@ FORMAT    1080p
 Starter: edit freely. Props: references/props.md.
 */
 import { tabletop } from './lib/clay-table.js';
-import { model, wave, smooth } from './lib/claykit.js';
+import { model, bump } from './lib/claykit.js';
+import { beats } from './lib/clay-acting.js';
 import { usePalette, tone, move, put, make, window, door, sign, table, chair, bowl, cup, bread, fruit, bush, lamp, steam, person, cat, bird } from './lib/clay-props.js';
 
 const P = usePalette({ wall: '#f3d9b8', wood: '#c98b62' });
@@ -44,10 +45,15 @@ export default function scene(stage) {
   const fl = lamp({ kind: 'floor' }); put(stage, fl, [2.9, 0, -2.4], 0, 1.3);
   stage.lamp({ at: [2.9, fl.light[1] * 1.3, -2.4], by: 'always', power: 3, reach: 6 });
 
-  // the hero sips her tea: her own pose plus one arm that lifts every five seconds
-  const her = person({ pose: 'sit', top: P.sky, style: 'bun' }); her.position.set(-1.42, 0.32, -1.23); her.rotation.y = 0.25;
-  const mug = make(cup({ color: P.leaf })); mug.position.set(0, -0.36, 0.06); mug.scale.setScalar(0.7); her.arms[1].add(mug);
-  stage.add(her, (t) => { her.tick(t); const u = t % 5, sip = smooth(1, 1.5, u) * (1 - smooth(3.4, 3.9, u)); her.arms[1].rotation.x = -0.5 - sip * 1.1; mug.rotation.x = -her.arms[1].rotation.x; her.head.rotation.x = -sip * 0.15; });
+  // the hero picks her mug up off the table, sips, and puts it back: `hold` goes from the chest to the mouth and down again
+  const her = person({ pose: 'sit', top: P.sky, style: 'bun' }); her.position.set(-1.42, 0.32, -1.23); her.rotation.y = 0.25; her.name = 'tea drinker';
+  const mug = put(stage, cup({ color: P.leaf }), [-1.13, 0.56, -0.86], 0, 0.7); mug.name = 'mug';
+  const sip = beats([[0, { hold: [0.2, 0.62, 0.3], nod: 0 }], [2.2, { hold: [0.1, 0.86, 0.33], nod: -0.12 }, { move: 0.4, back: 0 }], [3.6, { hold: [0.2, 0.62, 0.3], nod: 0 }, { move: 0.4, back: 0 }]]);
+  stage.add(her, (t) => {
+    const u = t % 6.5, a = sip(u); her.tick(t);
+    her.watch(mug, bump(0.5, 0.8, 1.6, 1.9, u)); her.strike({ nod: a.nod, lids: u > 2.2 && u < 3.3 ? 'shut' : undefined });      // she looks before she reaches, and shuts her eyes for the sip
+    her.take(u, mug, { at: 1.1, until: 4.8, hold: a.hold });
+  });
   const puss = cat({ pose: 'sleep', fur: '#8f8aa8', stripes: '#6c6488' }); puss.position.set(1.1, 0.05, 0.9); puss.rotation.y = -0.6; stage.add(puss);
   const pet = bird({ color: P.accent }); pet.position.set(1.8, 1.17, -2.8); pet.rotation.y = -0.4; stage.add(pet);
 

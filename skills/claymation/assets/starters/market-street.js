@@ -41,7 +41,7 @@ export default function scene(stage) {
   const puss = cat({ pose: 'sleep', fur: '#8f8aa8', stripes: '#6c6488' }); puss.position.set(2.0, 0, 1.4); puss.rotation.y = -0.6; stage.add(puss);
   const pigeon = bird({ color: '#b9a4c0' }); pigeon.position.set(0.8, 0, 2.8); stage.add(pigeon);
   [[-0.6, 0.6, P.roof, 'curly'], [0.7, 0.55, P.accent, 'cap'], [0.2, 0.3, '#7a5ba8', 'bob']].forEach(([x, ph, top, style], i) =>
-    stage.add(person({ pose: 'walk', top, style, seed: i, path: i % 2 ? [[x, 0, -9], [x, 0, 6]] : [[x, 0, 6], [x, 0, -9]], every: 16, phase: ph })));
+    stage.add(person({ pose: 'walk', top, style, seed: i, path: i % 2 ? [[x, 0, -9], [x, 0, 6]] : [[x, 0, 6], [x, 0, -9]], every: 24, phase: ph })));
   const far = Array.from({ length: 8 }, (_, i) => ({ at: [(i % 2 ? 0.7 : -0.7) + (i % 4) * 0.1, 0, -6 - i * 0.5], rot: i % 2 ? Math.PI : 0, ph: i / 8, scale: 0.9 }));
   const folk = crowd((s, k) => figure({ top: [P.leaf, P.roof, P.accent, '#7a5ba8'][k] }), far, { kinds: 4 });
   stage.add(folk, (t) => folk.place((it) => ({ at: [it.at[0], Math.abs(wave(t, 1, 0.05, it.ph)), it.at[2] + wave(t, 10, 0.8, it.ph)], rot: [0, it.rot, wave(t, 1, 0.05, it.ph)] })));

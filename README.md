@@ -110,7 +110,7 @@ To spend less:
 
 ## Things that act, and things that fall
 
-People can wear knitted hats and scarves, throw, duck, lift and hold. Snow falls and settles on roofs. A small physics
+People can wear knitted hats and scarves, walk in, look at things, pick them up, throw, duck, lift and hold. Snow falls and settles on roofs. A small physics
 step works out throws, bounces and splats once, so they film the same every time. Before the final render you get a
 storyboard with three frames per cut, so you can see the action, not only the framing. As soon as the hero is built the
 agent opens the scene as a live page: switch cameras, drag to look around, walk inside the set at puppet height, pick a
@@ -169,6 +169,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-rigs.js` | Flying rigs: the sticks and threads that hold things up, left in if you ask |
 | `assets/lib/clay-batch.js` | Draws many models in one go, so scenes run on weaker machines |
 | `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle, and mouths that follow the words |
+| `assets/lib/clay-body.js` | The armature inside people and animals: elbows that bend to reach, feet that stay planted, eyes that follow |
 | `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
 | `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |

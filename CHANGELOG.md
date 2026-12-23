@@ -1,5 +1,18 @@
 # Changes
 
+## Unreleased
+**People with elbows, planted feet and eyes that follow**
+- New: `clay-body.js`, the armature inside people and animals. Arms have an elbow and a mitten hand with a thumb; legs have a knee and an ankle.
+- New on `person()`: `reach` (a palm goes to a point or a thing), `take` (pick it up, carry it, put it down), `watch` (eyes first, then the
+  head) and `walkTo` (walk in, stop, act). `watch` works on cats and dogs too. New `strike` channel: `elbows`.
+- Feet stay where they land. Steps match the speed of the walk, and a fast one becomes a run. Measured on test walks, a planted foot now slides
+  0.02 to 0.23 units a second, where it slid 1.0 to 2.6; paws under 0.2, where they slid 1.0 to 3.0.
+- Knees bend when a body dips, leans or squashes. A ducking person crouches; before, they sank through the floor.
+- Idle people glance from one thing to another and hold, instead of slowly swaying their heads. A wave comes from the forearm.
+- `check` says when a hand stops short of what it reaches for.
+- The `room` starter's tea drinker now picks up her mug, sips with her eyes shut and puts it back. The `market-street` walkers walk; they used to race.
+- `feltSleeve` takes `part: 'upper'` or `'fore'`, so a coat sleeve bends. Something added to `.arms[1]` by hand now sits on the upper arm: use `hold()`.
+
 ## 0.11.0 (2026-12-17)
 **Change the scene yourself**
 - New: Edit mode, a button on the page. Click anything in the set to move, turn, resize, recolour, hide, copy or delete it, or

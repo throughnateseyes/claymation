@@ -2,8 +2,9 @@
 // Static props return a lumps array: base at y 0, front facing +z, toy scale (a person is 1.1 tall, a door 0.65).
 //   put(stage, house(), [x, 0, z], turn)   one object      crowd((seed) => tree({ seed }), items)   many, one draw each kind
 // Living props return a Group with .tick(t) (stage.add runs it) and a .pose you may change. All pure functions of t.
-import { model, scatter, face, rng, wave, track, lerp, smooth, THREE } from './claykit.js';
-import { beats } from './clay-acting.js';
+import { model, scatter, face, rng, wave, lerp, smooth, clamp01, THREE } from './claykit.js';
+import { beats, snap } from './clay-acting.js';
+import { bend, restArm, plant, restLegs, route, strideOf, stride, foot, gaze, glance, spot, middle } from './clay-body.js';
 import { shareCraftPalette, feltHat, feltCoat, feltSleeve, knitScarf, knitHat, wireGlasses } from './clay-craft.js';
 
 /* ---------- palette: every prop's default colours come from these roles ---------- */
@@ -76,10 +77,9 @@ export function spread({ n = 20, x = [-4, 4], z = [-4, 4], gap = 0.6, seed = 1, 
 // drive along [[x, z] or [x, y, z], ...]: returns (t) => distance travelled, and moves `root` (pure in t).
 function mover(root, path, every, phase, closed = true) {
   if (!path) return null;
-  const pts = path.map((p) => (p.length === 2 ? [p[0], 0, p[1]] : p)), dense = [];           // extra points keep long straights straight
-  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], n = closed || i < pts.length - 1 ? Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 1.2) : 1; for (let k = 0; k < n; k++) dense.push(p.map((v, j) => lerp(v, q[j], k / n))); });
-  const tr = track(dense, closed), len = tr.curve.getLength();
-  return (t) => { const u = t / every + phase; tr.at(closed ? u : ((u % 1) + 1) % 1, root); return u * len; };
+  const R = route(path, closed), go = (t) => { const s = go.far(t), h = R.at(s); root.position.copy(h.p); root.rotation.y = h.yaw; return s; };
+  go.route = R; go.far = (t) => { const v = t / every + phase; return (closed ? v : ((v % 1) + 1) % 1) * R.len; };
+  return go;
 }
 const sides = (f) => [-1, 1].flatMap(f);
 
@@ -391,10 +391,11 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   const root = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.01, grain: 5, boil: 0.45, seed }, shoe = tone(bottom, -0.35);
   root.add(body);
   const legs = sides((s) => {
-    const hip = new THREE.Group(), knee = new THREE.Group(); hip.position.set(0.1 * s, 0.32, 0); knee.position.y = -0.15; hip.add(knee); body.add(hip);
-    hip.add(M([{ drum: [0.095, 0.09, 0.18], at: [0, -0.17, 0], color: bottom }], O));
-    knee.add(M([{ drum: [0.085, 0.08, 0.13], at: [0, -0.12, 0], color: bottom }, { ball: [0.095, 0.065, 0.13], at: [0, -0.12, 0.035], color: shoe }], O));
-    return [{ hip, knee, s }];
+    const hip = new THREE.Group(), knee = new THREE.Group(), ankle = new THREE.Group(); hip.position.set(0.1 * s, 0.32, 0); knee.position.y = -0.15; ankle.position.y = -0.12; knee.add(ankle); hip.add(knee); body.add(hip);
+    hip.add(M([{ drum: [0.093, 0.09, 0.17], at: [0, -0.16, 0], color: bottom }], O));
+    knee.add(M([{ ball: 0.089, color: bottom }, { drum: [0.084, 0.082, 0.13], at: [0, -0.12, 0], color: bottom }], O));
+    ankle.add(M([{ ball: [0.095, 0.065, 0.13], at: [0, 0, 0.035], color: shoe }], O));
+    return [{ hip, knee, ankle, s, l1: 0.15, l2: 0.12 }];
   });
   body.add(M([{ drum: [0.25, 0.27, 0.17], at: [0, 0.22, 0], color: bottom },
     { turn: [[0, 0.3], [0.27, 0.31], [0.29, 0.42], [0.27, 0.58], [0.21, 0.72], [0.12, 0.8], [0, 0.81]], soft: true, color: top }, { ball: [0.11, 0.05, 0.1], at: [0, 0.8, 0], color: skin }], O));
@@ -413,13 +414,15 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     long: [scalp, { ball: [0.235, 0.27, 0.1], at: [0, -0.1, -0.15], color: hair }, ...sides((s) => [{ roll: [[[s * 0.17, 0.12, 0.03], [s * 0.235, 0, -0.01], [s * 0.245, -0.16, -0.02], [s * 0.23, -0.28, 0.01]], 0.062], color: hair }])], none: [] }[style];
   head.add(M([{ ball: [0.23, 0.22, 0.21], color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.205], color: tone(skin, -0.12) }, ...sides((s) => [{ ball: [0.04, 0.055, 0.04], at: [s * 0.225, -0.01, 0], color: skin }]), ...H], { ...O, wobble: 0.008 }));
   const f = face({ size: 0.3, gap: 0.32, cheeks: P.blush, head: [0.23, 0.22, 0.21, 0, -0.01, -0.2], mouthAt: { y: -0.235 }, skin, brow: typeof brows === 'string' ? brows : style === 'none' ? tone(P.wood, -0.45) : tone(hair, -0.25), brows: !!brows }); f.position.set(0, 0.01, 0.2); head.add(f);
-  const arms = sides((s) => {
-    const sh = new THREE.Group(); sh.position.set(0.255 * s, 0.68, 0); body.add(sh);
-    sh.add(M([{ ball: [0.075, 0.19, 0.075], at: [0, -0.15, 0], color: top }, { ball: 0.065, at: [0, -0.32, 0.01], color: skin }], O));
-    if (coat) sh.add(feltSleeve({ color: coat, seed: seed + s }));
-    return [sh];
+  const joints = sides((s) => {                                                              // shoulder, elbow, hand
+    const sh = new THREE.Group(), el = new THREE.Group(), hand = new THREE.Group(); sh.position.set(0.255 * s, 0.68, 0); el.position.y = -0.155; hand.position.set(0, -0.185, 0.03); el.add(hand); sh.add(el); body.add(sh);
+    sh.add(M([{ turn: [[0, -0.226], [0.045, -0.208], [0.069, -0.155], [0.077, -0.09], [0.072, -0.02], [0.05, 0.035], [0, 0.052]], soft: true, color: top, detail: 0.7 }], O));
+    el.add(M([{ turn: [[0, -0.142], [0.045, -0.136], [0.058, -0.11], [0.067, -0.05], [0.069, 0], [0.045, 0.053], [0, 0.071]], soft: true, color: top, detail: 0.7 },
+      { ball: [0.06, 0.064, 0.06], at: [0, -0.167, 0.004], color: skin }, { ball: [0.024, 0.036, 0.026], at: [-0.038 * s, -0.155, 0.045], rot: [0.5, 0, 0], color: skin }], O));   // a mitten with a thumb
+    if (coat) { sh.add(feltSleeve({ color: coat, seed: seed + s, part: 'upper' })); el.add(feltSleeve({ color: coat, seed: seed + s, part: 'fore' })); }
+    return [{ sh, el, hand, side: s, at: sh.position.clone(), l1: 0.155, l2: 0.167 }];
   });
-  const hands = arms.map((sh) => { const h = new THREE.Group(); h.position.set(0, -0.34, 0.03); sh.add(h); return h; });
+  const arms = joints.map((a) => a.sh), elbows = joints.map((a) => a.el), hands = joints.map((a) => a.hand);
   const wool = { ...O, wobble: 0.008, mat: knit ? 'knit' : {} };
   let hatM = null;
   if (hat === 'felt') head.add(hatM = feltHat({ color: hatColor, seed }));
@@ -440,57 +443,102 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
       { ball: 0.06, at: [0.06, 1.66, 0.06], color: umbrella }, { roll: [[[0.27, 0.42, 0.22], [0.06, 1.34, 0.06]], 0.03], color: P.ink }], { wobble: 0.02, boil: 0.3, mat: { rough: 0.4, coat: 0.3 } });
     body.add(u);
   }
-  const mv = mover(root, path, every, phase), ph = seed * 0.37 + phase;
-  root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
-  // Acting. Call these after tick(t); each is pure in t, so the film can be seeked.
+  const mv = mover(root, path, every, phase), ph = seed * 0.37 + phase, ANKLE = 0.05;
+  const G = mv && strideOf(mv.route.len / size, mv.route.len / every / size, true);
+  let feet = null, seated = false;                                                           // where the feet are now, in root's space
+  const stand = () => legs.map((l) => ({ x: l.hip.position.x, y: ANKLE + Math.max(0, body.position.y - 0.03), z: 0 }));   // they leave the ground only when the body jumps
+  const settle = () => { if (!seated) plant(body, legs, feet ?? stand()); return root; };
+  const stepOut = (R, s, g) => {                                                             // one moment of a walk: the body rides over planted feet, arms against legs
+    const w = stride(R, s, g, legs, size, ANKLE), run = clamp01((0.5 - g.down) * 5), a = feet = w.feet;
+    root.position.copy(w.here.p); root.rotation.y = w.here.yaw;
+    body.position.y = w.y; body.rotation.x = 0.03 + run * 0.13; body.rotation.z = (a[1].y - a[0].y) * 0.35;
+    joints.forEach((j, i) => { if (umbrella && i) return; j.sh.rotation.x = a[i].z * (2.4 + run); j.el.rotation.x = -(0.3 + run * 0.9 + Math.max(0, -a[i].z) * 1.2); });
+  };
+  root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.elbows = elbows; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
+  // Acting. Call these after tick(t); each is pure in t, so the film can be seeked. The feet stay planted through all of them.
   root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(0, -0.06, 0.06); return obj; };                       // put something in a hand
   root.handAt = (i = 1) => { root.updateWorldMatrix(true, true); return hands[i].getWorldPosition(new THREE.Vector3()).toArray(); };   // where that hand is now: a toss starts here
+  const elbow = (i, b, k = 1) => { elbows[i].rotation.x = lerp(elbows[i].rotation.x, -b, k); };
+  const PT = new THREE.Vector3(), PW = new THREE.Vector3(), HW = new THREE.Vector3();
+  // reach(target, k, hand): the palm goes to a point or a thing. k 0 to 1 (a beats() channel). hand 0, 1, or 'both' for one each side of a thing.
+  root.reach = (target, k = 1, hand = 1) => {
+    if (k <= 0) return root;
+    spot(target, PW); body.updateWorldMatrix(true, false); body.worldToLocal(PW);
+    const wide = hand === 'both' && target.isObject3D ? Math.min(0.32, middle(target).half * target.getWorldScale(HW).x / size + 0.04) : hand === 'both' ? 0.1 : 0;
+    for (const i of hand === 'both' ? [0, 1] : [hand]) { PT.copy(PW); PT.x += joints[i].side * wide; const miss = bend(joints[i], PT, k); if (k > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss * size); }
+    return root;
+  };
+  root.watch = (target, k = 1) => { gaze(head, f, target, k); return root; };                                              // look at a point or a thing: eyes first, then the head
+  // take(t, thing, { at, until, to, hand, hold }): pick a thing up at second `at`, carry it, put it down at `to` by second `until`. Before and after, it stays where it lies.
+  //   hold: where the hand carries it, from the body: [side, height, front]. Give it from beats() to raise a cup to the mouth ([0.13, 0.86, 0.3]) and back.
+  root.take = (t, ob, { at = 1, until = Infinity, to = null, hand = 1, hold = [0.2, 0.56, 0.27], lead = 0.35 } = {}) => {
+    const j = joints[hand], o = { move: lead, back: 0, over: 0 }, lies = ob.userData.lies ??= ob.position.clone(), end = to ? new THREE.Vector3(...to) : lies;
+    const near = snap(t, at, o), up = snap(t, at + 0.17 + lead, o), down = until < Infinity ? snap(t, until, o) : 0, away = until < Infinity ? snap(t, until + 0.17 + lead, o) : 0;
+    const par = ob.parent; par.updateWorldMatrix(true, false); body.updateWorldMatrix(true, false);
+    ob.position.copy(lies); ob.updateWorldMatrix(true, false); const m = middle(ob), kw = ob.getWorldScale(new THREE.Vector3()).x, mid = m.at.clone().applyMatrix4(ob.matrixWorld), O0 = ob.getWorldPosition(new THREE.Vector3());
+    const shW = body.localToWorld(j.at.clone()), side = shW.clone().sub(mid).setY(0).normalize().multiplyScalar(m.half * kw + 0.035 * size);   // the palm is on the side of it nearest the shoulder
+    const grip = mid.clone().add(side).sub(O0), A = O0.clone().add(grip), B = body.localToWorld(new THREE.Vector3(hold[0] * j.side, hold[1], hold[2])), C = par.localToWorld(end.clone()).add(grip);
+    const goal = A.lerp(B, up).lerp(C, down); goal.y += (up * (1 - up) + down * (1 - down)) * 0.2 * size;
+    if (near > 0 && away < 1) root.reach(goal, near * (1 - away), hand);
+    if (t >= at && t < until) { root.updateWorldMatrix(true, true); const palm = j.el.localToWorld(new THREE.Vector3(0, -j.l2, 0)); ob.position.copy(par.worldToLocal(palm.sub(grip))); }
+    else if (t >= until) ob.position.copy(end);
+    return root;
+  };
+  // walkTo(t, path, from, to): stand at the start of the path, walk it between these two seconds, stand at its end. For someone who arrives and then acts. True while walking.
+  const walks = new Map();
+  root.walkTo = (t, points, from = 0, to = from + 3) => {
+    const key = JSON.stringify([points, from, to]); let w = walks.get(key);
+    if (!w) { const R = route(points); walks.set(key, w = { R, g: strideOf(R.len / size, R.len / (to - from) / size, false) }); }
+    const s = clamp01((t - from) / (to - from)) * w.R.len, on = t > from && t < to;
+    if (on) stepOut(w.R, s, w.g); else { const h = w.R.at(s); root.position.copy(h.p); root.rotation.y = h.yaw; feet = null; }
+    settle(); return on;
+  };
   root.throwAt = (t, at, i = 1) => {                                                                                       // wind up, release at time `at`, follow through. True while it lasts
     const u = t - at; if (u < -0.6 || u > 0.7) return false;
     const wind = smooth(-0.6, -0.15, u), rel = smooth(-0.08, 0.04, u), back = smooth(0.2, 0.7, u);
-    arms[i].rotation.x = wind * 1.1 - rel * 2.9 + back * 1.8; body.rotation.x += -0.12 * wind + 0.42 * rel - 0.3 * back; return true;
+    arms[i].rotation.x = wind * 1.1 - rel * 2.9 + back * 1.8; elbow(i, 0.22 + 1.25 * wind * (1 - rel)); body.rotation.x += -0.12 * wind + 0.42 * rel - 0.3 * back; settle(); return true;
   };
-  root.duck = (k) => { body.position.y -= 0.38 * k; body.rotation.x += 0.35 * k; arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.3, k); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 0.5, k); }); };   // k 0 to 1: down behind something, hands over head
-  root.lift = (k, i) => { arms.forEach((a, j) => { if (i != null && i !== j) return; a.rotation.x = lerp(a.rotation.x, -2.5, k); a.rotation.z = lerp(a.rotation.z, (j ? 1 : -1) * 0.5, k); }); };   // k 0 to 1: arms forward (0.45) to overhead (1), to carry or place something. Splayed, so raised arms clear the head and hat
-  root.flinch = (k) => { body.rotation.x -= 0.4 * k; body.scale.set(1 + k * 0.09, 1 - k * 0.16, 1 + k * 0.09); };          // k 0 to 1: knocked back and squashed by a hit
+  root.duck = (k) => { body.position.y -= 0.15 * k; body.rotation.x += 0.24 * k; body.scale.y *= 1 - 0.15 * k; joints.forEach((a) => bend(a, PT.set(a.side * 0.16, 1.16, 0.06), k)); return settle(); };   // k 0 to 1: a deep crouch behind something, hands over head
+  root.lift = (k, i) => { arms.forEach((a, j) => { if (i != null && i !== j) return; a.rotation.x = lerp(a.rotation.x, -2.5, k); a.rotation.z = lerp(a.rotation.z, (j ? 1 : -1) * 0.5, k); elbow(j, 0.55 * (1 - k) + 0.12, Math.min(1, k * 2.5)); }); return root; };   // k 0 to 1: arms forward (0.45) to overhead (1), to carry or place something. Splayed, so raised arms clear the head and hat
+  root.flinch = (k) => { body.rotation.x -= 0.4 * k; body.scale.set(1 + k * 0.09, 1 - k * 0.16, 1 + k * 0.09); return settle(); };          // k 0 to 1: knocked back and squashed by a hit
   // strike(pose): put the body in a pose, after tick(t). Every channel is optional, and beats() in clay-acting.js gives you the pose for any second.
   //   duck, flinch: 0 to 1.  lift: 0 to 1 for both arms (forward at 0.45, overhead at 1), or [arm 0, arm 1].  swing: [arm 0, arm 1] forward, in radians.
+  //   elbows: radians, for both or [arm 0, arm 1]: 0 straight, 2.4 folded.
   //   lean (forward), sway (sideways), twist: the body, in radians.  up: off the ground.  squash: 0.2 is a fifth shorter and wider, negative stretches.
   //   look, nod, tilt: the head, in radians.  eyes: 0 shut to 1 wide.  feel, mouth, brows, lids: the face, by name (see act() on face() in claykit.js).
   root.strike = (p = {}) => {
     if (p.duck) root.duck(p.duck);
     if (Array.isArray(p.lift)) p.lift.forEach((k, i) => k && root.lift(k, i)); else if (p.lift) root.lift(p.lift);
     if (p.swing) p.swing.forEach((k, i) => { arms[i].rotation.x -= k; });
+    if (p.elbows != null) [0, 1].forEach((i) => elbow(i, [].concat(p.elbows)[i] ?? [].concat(p.elbows)[0]));
     if (p.flinch) root.flinch(p.flinch);
     body.rotation.x += p.lean ?? 0; body.rotation.z += p.sway ?? 0; body.rotation.y += p.twist ?? 0; body.position.y += p.up ?? 0;
     if (p.squash) { body.scale.x *= 1 + p.squash * 0.55; body.scale.y *= 1 - p.squash; body.scale.z *= 1 + p.squash * 0.55; }
     if (p.look != null) head.rotation.y = p.look;
     head.rotation.x += p.nod ?? 0; head.rotation.z += p.tilt ?? 0;
     if (p.eyes != null || p.mouth || p.feel || p.brows || p.lids) f.act({ open: p.eyes, mouth: p.mouth, feel: p.feel, brows: p.brows, lids: p.lids });
-    return root;
+    return settle();
   };
   root.tick = (t) => {
     f.tick(t);
-    const p = root.pose, b = wave(t, 3.2, 0.012, ph);
-    body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, wave(t, 7, 0.15, ph), 0);
-    legs.forEach((l) => { l.hip.rotation.set(0, 0, 0); l.knee.rotation.set(0, 0, 0); });
-    arms.forEach((a, i) => a.rotation.set(0, 0, (i ? 1 : -1) * 0.2));
-    if (umbrella) arms[1].rotation.set(-0.75, 0, 0.1);
+    const p = root.pose, b = wave(t, 3.2, 0.012, ph), g = glance(t, ph);
+    seated = p === 'sit' || p === 'sleep'; feet = null;
+    body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, g, 0); f.look(g * 0.5);
+    restLegs(legs); joints.forEach((a) => restArm(a));
+    if (umbrella) bend(joints[1], PT.set(0.25, 0.5, 0.2), 1);                                // a hand on the handle
     if (p === 'walk') {
-      const w = Math.sin((t / 0.9 + ph) * 6.283);
-      if (mv) mv(t);
-      legs.forEach((l) => { l.hip.rotation.x = w * 0.5 * l.s; l.knee.rotation.x = Math.max(0, -w * l.s) * 0.7; });
-      arms.forEach((a, i) => { if (!(umbrella && i)) a.rotation.x = -w * 0.45 * (i ? 1 : -1); });
-      body.position.y = Math.abs(w) * 0.03; body.rotation.z = w * 0.04;
-    } else if (p === 'wave') { arms[1].rotation.set(0, 0, 2.55 + wave(t, 0.7, 0.35, ph)); head.rotation.z = -0.12; }
-    else if (p === 'cheer') { const k = Math.abs(wave(t, 1.2, 1, ph)); arms.forEach((a, i) => a.rotation.set(0, 0, (i ? 1 : -1) * (2.3 + k * 0.4))); body.position.y = k * 0.08; }
-    else if (p === 'sit' || p === 'sleep') {
+      if (mv) stepOut(mv.route, mv.far(t), G);
+      else { const w = Math.sin((t / 0.9 + ph) * 6.283); feet = legs.map((l) => ({ x: l.hip.position.x, y: ANKLE + Math.max(0, Math.cos((t / 0.9 + ph) * 6.283) * l.s) * 0.07, z: -w * 0.13 * l.s })); arms.forEach((a, i) => { if (!(umbrella && i)) a.rotation.x = feet[i].z * 2.6; }); body.position.y = -0.02 - Math.abs(w) * 0.02; body.rotation.z = w * 0.03; }
+    } else if (p === 'wave') { arms[1].rotation.set(0, 0, 1.95); elbows[1].rotation.set(0, 0, 0.75 + wave(t, 0.7, 0.42, ph)); head.rotation.z = -0.12; }   // the upper arm holds, the forearm waves
+    else if (p === 'cheer') { const k = Math.abs(wave(t, 1.2, 1, ph)); arms.forEach((a, i) => { a.rotation.set(0, 0, (i ? 1 : -1) * (2.05 + k * 0.35)); elbows[i].rotation.set(0, 0, (i ? 1 : -1) * 0.5 * (1 - k)); }); body.position.y = k * 0.08; }
+    else if (seated) {
       body.position.y = -0.32;
       legs.forEach((l) => { l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.45 + wave(t, 2.4, 0.08, ph + l.s * 0.25); });
-      if (!umbrella) arms.forEach((a, i) => a.rotation.set(-0.5, 0, (i ? 1 : -1) * 0.15));
+      if (!umbrella) joints.forEach((a) => bend(a, PT.set(a.side * 0.13, 0.43, 0.24), 1));   // hands on the lap
       if (p === 'sleep') { head.rotation.set(0.3, 0, 0.25); body.rotation.x = 0.1; f.act({ open: 0, mouth: 'o' }); } else f.act();
     }
     if (p !== 'sleep') f.act();
+    settle();
   };
   root.scale.setScalar(size);
   return root;
@@ -506,6 +554,8 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
   tail.rotation.order = 'YXZ';
   root.userData.kind = c.kind; root.pose = pose; root.face = f; root.head = head; root.tail = tail;
+  root.watch = (target, k = 1) => { gaze(head, f, target, k, { yaw: 1.3 }); return root; };                                  // after tick(t): look at a point or a thing
+  const G = mv && strideOf(mv.route.len / size, mv.route.len / every / size, true, { base: c.legLen * 1.3, grow: 0.3, min: c.legLen * 1.8, max: c.legLen * 4.2, reach: c.legLen * 1.45 });
   root.tick = (t) => {
     f.tick(t);
     const p = root.pose, b = wave(t, p === 'sleep' ? 3.6 : 2.2, 0.02, ph);
@@ -514,10 +564,14 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
     legs.forEach((l) => { l.visible = true; l.rotation.set(0, 0, 0); l.scale.set(1, 1, 1); });
     if (p !== 'sleep') f.act();
     if (p === 'walk') {
-      const w = Math.sin((t / 0.6 + ph) * 6.283);
-      if (mv) mv(t);
-      legs.forEach((l, i) => { l.rotation.x = w * 0.5 * (i === 0 || i === 3 ? 1 : -1); });
-      trunk.position.y = c.hip + Math.abs(w) * 0.02; head.rotation.y = 0; tail.rotation.set(c.tailUp, 0, wave(t, 0.8, 0.3, ph));
+      const far = mv ? mv(t) / size : 0, w = Math.sin(mv ? far / G.S * 6.283 : (t / 0.6 + ph) * 6.283);
+      trunk.position.y = c.hip + Math.abs(w) * 0.012;
+      if (!mv) legs.forEach((l, i) => { l.rotation.x = w * 0.5 * (i === 0 || i === 3 ? 1 : -1); });
+      else legs.forEach((l, i) => {                                                          // opposite corners step together; a paw that is down stays put while the body passes over it
+        const o = foot(far, i === 0 || i === 3 ? 0 : 0.5, G, mv.route.len / size, true), z = (o.w > 0 ? lerp(o.from, o.to, smooth(0, 1, o.w)) : o.from) - far, y = trunk.position.y - Math.sin(o.w * Math.PI) * c.legLen * 0.3;
+        l.rotation.x = Math.atan2(-z, y); l.scale.y = Math.hypot(z, y) / c.hip;
+      });
+      head.rotation.y = 0; tail.rotation.set(c.tailUp, 0, wave(t, 0.8, 0.3, ph));
     } else if (p === 'sit') {
       trunk.position.y = c.hip * 0.6; trunk.rotation.x = -A; head.rotation.x = A * 0.8;
       legs.forEach((l, i) => { if (i < 2) { l.rotation.x = A; l.scale.y = frontY / c.legLen; } else { l.rotation.x = -1.45; } });

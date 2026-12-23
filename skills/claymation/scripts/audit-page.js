@@ -179,6 +179,7 @@
     }
     C.seek(t0); S.updateMatrixWorld(true);
     for (const f of flags.values()) if (f.n === times.length) out.push(`${say(f.o)}: ${f.text}`);
+    S.traverse((o) => { if (o.userData.short > 0.05) out.push(`${say(o)}: a hand stops ${r2(o.userData.short)} short of what it reaches for. Stand them closer, or lean them in`); });   // clay-props.js notes it as the film plays
     // thin parts and colours, from the lumps every model keeps
     const thumb = C.options.thumb, limit = thumb * 0.03, thin = new Map(), cols = new Map(), ws = new T.Vector3();
     const add = (hex, w, o, soft) => { const k = '#' + new T.Color(hex).getHexString(); const c = cols.get(k) ?? { w: 0, o, soft: true }; c.w += w; c.soft &&= soft; cols.set(k, c); };   // soft: only on cotton (snow, cloud, fog), which may be white

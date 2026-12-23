@@ -161,6 +161,8 @@ and films.
   A film that opens or ends on `bts` is what makes people believe it was made by hand. See `references/tabletop.md`.
 - **People who do things.** `person({ hat: 'bobble', scarf })` (knitted), then `throwAt`, `duck`, `lift`, `hold` and
   `toss()`: see Acting in `references/props.md`. Snow, a snowman and gifts are props too.
+- **Hands and eyes.** `kid.take(t, mug, { at, until })` picks a thing up and puts it down, `reach` touches, `watch` looks, `walkTo` arrives.
+  Use them instead of arm angles, and have bystanders `watch` whoever acts: see "Reach, take, look, arrive" in `references/props.md`.
 - **Pose to pose.** Anyone who acts holds a pose, then gets to the next in a few frames. Write the poses as a list
   with `beats()` from `lib/clay-acting.js` and apply them with `person.strike()`; never ease a character from one
   value to another with `smooth()` or `wave()`, which looks computer-made. See Acting in `references/props.md`.

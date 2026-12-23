@@ -901,7 +901,14 @@ export function face({ size = 1, gap = 0.3, cheeks = '#ff9eb1', sleepy = false, 
     setMouth(want.mouth ?? f.mouth ?? 'smile');
   };
   g.scale.setScalar(size);
+  // look(yaw, pitch): slide the eyes round the head, in radians, as far as beads go (0.2). tick() looks straight ahead again.
+  const C = new THREE.Vector3(H[3], H[4], H[5]), gazeE = new THREE.Euler(0, 0, 0, 'YXZ'), gazeP = new THREE.Vector3();
+  g.look = (yaw = 0, pitch = 0) => {
+    const lim = (v, m) => Math.min(m, Math.max(-m, v)); gazeE.set(lim(pitch, 0.16), lim(yaw, 0.2), 0); gazeP.copy(C).negate().applyEuler(gazeE).add(C);
+    for (const m of [eyes, glint, lidM]) { m.rotation.copy(gazeE); m.position.copy(gazeP); }
+  };
   g.tick = (t) => {
+    g.look();
     blink = ((t + gap * 7 + ph) % 3.4) < 0.16; lid = blink ? 0.1 : sleepy ? 0.32 + wave(t, 5, 0.08) : 1; show();
   };
   // act({ feel, mouth, open, brows, lids, eyes }): hold an expression. act() goes back to blinking and smiling.
