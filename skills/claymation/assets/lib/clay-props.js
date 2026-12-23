@@ -13,6 +13,8 @@ export const PALETTE = { ground: '#8cc46a', leaf: '#3fae7d', wood: '#a8674a', wa
 const P = { ...PALETTE }; shareCraftPalette(P);
 // usePalette({ leaf: '#..', roof: '#..' }): set the roles once at the top of a scene; later props default to them.
 export function usePalette(p = {}) { Object.assign(P, PALETTE, p); return P; }
+// withPalette(colours, make): build something in its own colours, whatever the scene's palette is, then put the scene's back. A cast member keeps its look this way.
+export function withPalette(p, make) { const keep = { ...P }; Object.assign(P, PALETTE, p); try { return make(); } finally { Object.keys(P).forEach((k) => delete P[k]); Object.assign(P, keep); } }
 // tone('#rrggbb', k): k > 0 mixes toward white, k < 0 darkens. Shades of one block of clay, not new colours.
 export function tone(hex, k) {
   const n = parseInt(hex.slice(1), 16);
@@ -385,9 +387,24 @@ export function figure({ top = P.roof, skin = P.skin, hair = tone(P.wood, -0.3),
 }
 
 /* ---------- living things: each returns a Group with .tick(t) and .pose ---------- */
+// How someone walks. stride: longer or shorter steps. swing: the arms. bounce, sway, lean: the body, in units and radians.
+export const GAITS = { stroll: {}, bouncy: { bounce: 0.06, swing: 1.35, stride: 0.95 }, shuffle: { stride: 0.55, swing: 0.35, lean: 0.12 }, march: { swing: 1.7, lean: -0.05, stride: 1.05 }, tiptoe: { stride: 0.6, swing: 0.2, lean: 0.16, bounce: 0.03 },
+  waddle: { sway: 0.15, stride: 0.65, swing: 0.6 }, strut: { lean: -0.1, sway: 0.06, swing: 1.5, stride: 1.1 } };
+// What someone does while nothing happens. hands: [arm 0, arm 1], each [x, y, z] in the body's space or null.
+export const HABITS = {
+  glasses: { seconds: 1.2, pose: (t) => ({ hands: [null, [0.13, 0.98 + (Math.floor(t * 6) % 2) * 0.015, 0.27]], nod: -0.08 }) },                    // pushes them up
+  scratch: { seconds: 1.6, pose: (t) => ({ hands: [[-0.2, 1.17 + (Math.floor(t * 6) % 2) * 0.03, 0.02], null], tilt: 0.14, look: 0.25, face: { brows: 'up', mouth: 'closed' } }) },
+  hips: { seconds: 2.4, pose: () => ({ hands: [[-0.29, 0.44, 0.08], [0.29, 0.44, 0.08]], lean: -0.06 }) },
+  rub: { seconds: 1.8, pose: (t) => { const w = (Math.floor(t * 6) % 2) * 0.03; return { hands: [[-0.035, 0.56 + w, 0.3], [0.035, 0.59 - w, 0.3]], lean: 0.05, face: { mouth: 'grin' } }; } },
+  yawn: { seconds: 1.8, pose: () => ({ hands: [[-0.06, 0.88, 0.3], null], nod: -0.16, lean: -0.05, face: { mouth: 'round', lids: 'shut' } }) },
+  bounce: { seconds: 1.4, pose: (t) => ({ up: Math.abs(Math.sin(t * Math.PI * 2.5)) * 0.04, face: { feel: 'delighted' } }) },
+  tilt: { seconds: 1.6, pose: () => ({ tilt: 0.24, look: 0.12 }) },
+  chin: { seconds: 2.2, pose: () => ({ hands: [null, [0.07, 0.82, 0.25]], nod: 0.06, look: -0.2, face: { mouth: 'closed', brows: 'up' } }) },              // thinking
+  chest: { seconds: 1.8, pose: () => ({ hands: [null, [-0.02, 0.64, 0.28]], tilt: 0.12, face: { lids: 'half' } }) },                                      // hand on heart
+};
 // person: pose stand | wave | walk | sit | cheer | sleep. style bob | bun | curly | crop | afro | coils | locs | braids | ponytail | long | cap | none.
-// sit: put the root on the seat top (bench 0.33, chair 0.32). walk + path: [[x, z], ...] loops every `every` seconds.
-export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, coat = null, glasses = null, brows = false, size = 1, seed = 1, path, every = 12, phase = 0 } = {}) {
+// gait: a name in GAITS, or its numbers. habits: names in HABITS. sit: put the root on the seat top (bench 0.33, chair 0.32). walk + path: [[x, z], ...] loops every `every` seconds.
+export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, coat = null, glasses = null, brows = false, size = 1, seed = 1, path, every = 12, phase = 0, gait = null, habits = null } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.01, grain: 5, boil: 0.45, seed }, shoe = tone(bottom, -0.35);
   root.add(body);
   const legs = sides((s) => {
@@ -444,23 +461,26 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     body.add(u);
   }
   const mv = mover(root, path, every, phase), ph = seed * 0.37 + phase, ANKLE = 0.05;
-  const G = mv && strideOf(mv.route.len / size, mv.route.len / every / size, true);
-  let feet = null, seated = false;                                                           // where the feet are now, in root's space
+  const W = typeof gait === 'string' ? GAITS[gait] ?? (() => { throw new Error(`clay-props: no gait "${gait}". Gaits: ${Object.keys(GAITS).join(', ')}`); })() : gait ?? {};
+  const pace = (len, speed, closed) => strideOf(len, speed, closed, W.stride ? { base: 0.36 * W.stride, grow: 0.33 * W.stride, min: 0.4 * W.stride, max: 1.15 * W.stride, reach: 0.34 * Math.sqrt(W.stride) } : {});
+  const G = mv && pace(mv.route.len / size, mv.route.len / every / size, true);
+  const PT = new THREE.Vector3(), PW = new THREE.Vector3(), HW = new THREE.Vector3();
+  let feet = null, seated = false, faced = null;                                                           // where the feet are now, in root's space
   const stand = () => legs.map((l) => ({ x: l.hip.position.x, y: ANKLE + Math.max(0, body.position.y - 0.03), z: 0 }));   // they leave the ground only when the body jumps
   const settle = () => { if (!seated) plant(body, legs, feet ?? stand()); return root; };
-  const stepOut = (R, s, g) => {                                                             // one moment of a walk: the body rides over planted feet, arms against legs
-    const w = stride(R, s, g, legs, size, ANKLE), run = clamp01((0.5 - g.down) * 5), a = feet = w.feet;
-    root.position.copy(w.here.p); root.rotation.y = w.here.yaw;
-    body.position.y = w.y; body.rotation.x = 0.03 + run * 0.13; body.rotation.z = (a[1].y - a[0].y) * 0.35;
-    joints.forEach((j, i) => { if (umbrella && i) return; j.sh.rotation.x = a[i].z * (2.4 + run); j.el.rotation.x = -(0.3 + run * 0.9 + Math.max(0, -a[i].z) * 1.2); });
+  const stepOut = (R, s, g, back, yaw) => {                                                       // one moment of a walk: the body rides over planted feet, arms against legs
+    const w = stride(R, s, g, legs, size, ANKLE, back, yaw), run = clamp01((0.5 - g.down) * 5), a = feet = w.feet, u = s / (g.S * size) * Math.PI * 2, sw = W.swing ?? 1;
+    root.position.copy(w.here.p); root.rotation.y = w.here.yaw + (back ? Math.PI : 0);
+    body.position.y = w.y + (W.bounce ?? 0) * Math.abs(Math.cos(u)); body.rotation.x = (back ? -0.05 : 0.03 + run * 0.13) + (W.lean ?? 0); body.rotation.z = (a[1].y - a[0].y) * 0.35 - Math.cos(u) * (W.sway ?? 0);
+    joints.forEach((j, i) => { if (umbrella && i) return; j.sh.rotation.x = a[i].z * (2.4 + run) * sw; j.el.rotation.x = -(0.3 + run * 0.9 + Math.max(0, -a[i].z) * 1.2 * sw); });
   };
   root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.elbows = elbows; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
+  root.joints = joints; root.size = size; root.busy = []; root.walks = mv && { R: mv.route, G, every, phase, legs, size };   // walks: for footprints() in clay-marks.js
   // Acting. Call these after tick(t); each is pure in t, so the film can be seeked. The feet stay planted through all of them.
   root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(0, -0.06, 0.06); return obj; };                       // put something in a hand
   root.handAt = (i = 1) => { root.updateWorldMatrix(true, true); return hands[i].getWorldPosition(new THREE.Vector3()).toArray(); };   // where that hand is now: a toss starts here
   const elbow = (i, b, k = 1) => { elbows[i].rotation.x = lerp(elbows[i].rotation.x, -b, k); };
-  const PT = new THREE.Vector3(), PW = new THREE.Vector3(), HW = new THREE.Vector3();
-  // reach(target, k, hand): the palm goes to a point or a thing. k 0 to 1 (a beats() channel). hand 0, 1, or 'both' for one each side of a thing.
+    // reach(target, k, hand): the palm goes to a point or a thing. k 0 to 1 (a beats() channel). hand 0, 1, or 'both' for one each side of a thing.
   root.reach = (target, k = 1, hand = 1) => {
     if (k <= 0) return root;
     spot(target, PW); body.updateWorldMatrix(true, false); body.worldToLocal(PW);
@@ -471,12 +491,12 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   root.watch = (target, k = 1) => { gaze(head, f, target, k); return root; };                                              // look at a point or a thing: eyes first, then the head
   // take(t, thing, { at, until, to, hand, hold }): pick a thing up at second `at`, carry it, put it down at `to` by second `until`. Before and after, it stays where it lies.
   //   hold: where the hand carries it, from the body: [side, height, front]. Give it from beats() to raise a cup to the mouth ([0.13, 0.86, 0.3]) and back.
-  root.take = (t, ob, { at = 1, until = Infinity, to = null, hand = 1, hold = [0.2, 0.56, 0.27], lead = 0.35 } = {}) => {
+  root.take = (t, ob, { at = 1, until = Infinity, to = null, hand = 1, hold = [0.2, 0.56, 0.27], palm: from = null, lead = 0.35 } = {}) => {
     const j = joints[hand], o = { move: lead, back: 0, over: 0 }, lies = ob.userData.lies ??= ob.position.clone(), end = to ? new THREE.Vector3(...to) : lies;
     const near = snap(t, at, o), up = snap(t, at + 0.17 + lead, o), down = until < Infinity ? snap(t, until, o) : 0, away = until < Infinity ? snap(t, until + 0.17 + lead, o) : 0;
     const par = ob.parent; par.updateWorldMatrix(true, false); body.updateWorldMatrix(true, false);
     ob.position.copy(lies); ob.updateWorldMatrix(true, false); const m = middle(ob), kw = ob.getWorldScale(new THREE.Vector3()).x, mid = m.at.clone().applyMatrix4(ob.matrixWorld), O0 = ob.getWorldPosition(new THREE.Vector3());
-    const shW = body.localToWorld(j.at.clone()), side = shW.clone().sub(mid).setY(0).normalize().multiplyScalar(m.half * kw + 0.035 * size);   // the palm is on the side of it nearest the shoulder
+    const shW = body.localToWorld(j.at.clone()), side = (from ? body.localToWorld(new THREE.Vector3(from[0] * j.side, from[1], from[2])).sub(body.localToWorld(new THREE.Vector3())) : shW.clone().sub(mid).setY(0)).normalize().multiplyScalar(m.half * kw + 0.035 * size);   // the palm is on the side of it nearest the shoulder, unless palm: [side, up, front] says
     const grip = mid.clone().add(side).sub(O0), A = O0.clone().add(grip), B = body.localToWorld(new THREE.Vector3(hold[0] * j.side, hold[1], hold[2])), C = par.localToWorld(end.clone()).add(grip);
     const goal = A.lerp(B, up).lerp(C, down); goal.y += (up * (1 - up) + down * (1 - down)) * 0.2 * size;
     if (near > 0 && away < 1) root.reach(goal, near * (1 - away), hand);
@@ -486,12 +506,28 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   };
   // walkTo(t, path, from, to): stand at the start of the path, walk it between these two seconds, stand at its end. For someone who arrives and then acts. True while walking.
   const walks = new Map();
-  root.walkTo = (t, points, from = 0, to = from + 3) => {
+  //   back: true walks it backwards, for whoever leads when two people carry something.
+  root.walkOn = (points, from = 0, to = from + 3) => {                                      // the measured walk, made once
     const key = JSON.stringify([points, from, to]); let w = walks.get(key);
-    if (!w) { const R = route(points); walks.set(key, w = { R, g: strideOf(R.len / size, R.len / (to - from) / size, false) }); }
-    const s = clamp01((t - from) / (to - from)) * w.R.len, on = t > from && t < to;
-    if (on) stepOut(w.R, s, w.g); else { const h = w.R.at(s); root.position.copy(h.p); root.rotation.y = h.yaw; feet = null; }
+    if (!w) { const R = route(points); walks.set(key, w = { R, G: pace(R.len / size, R.len / (to - from) / size, false), from, to, legs, size }); }
+    return w;
+  };
+  root.walkTo = (t, points, from = 0, to = from + 3, { back = false, progress = (u) => u, yaw = null } = {}) => {
+    const w = root.walkOn(points, from, to), s = progress(clamp01((t - from) / (to - from))) * w.R.len, on = t > from && t < to;
+    if (on) stepOut(w.R, s, w.G, back, yaw); else { const h = w.R.at(s); root.position.copy(h.p); root.rotation.y = (yaw ?? h.yaw) + (back ? Math.PI : 0); feet = null; }
     settle(); return on;
+  };
+  // turnTo(t, target, at, seconds): turn on the spot, in small steps, to face a point, a thing or a heading in radians by second `at`. Call it after walkTo; one after another is fine.
+  root.turnTo = (t, target, at = 1, seconds = 0.6) => {
+    const y0 = root.rotation.y; faced ??= y0; if (t <= at - seconds) return false;
+    let to = target; if (typeof target !== 'number') { spot(target, PW); to = Math.atan2(PW.x - root.position.x, PW.z - root.position.z); }
+    const dy = Math.atan2(Math.sin(to - y0), Math.cos(to - y0)), k = clamp01((t - at + seconds) / seconds); root.rotation.y = y0 + dy * smooth(0, 1, k);
+    if (k < 1 && !seated) {
+      const n = Math.max(2, Math.ceil(Math.abs(dy) / 0.55)), first = dy > 0 ? 1 : 0;                                            // the foot on the side they turn to goes first
+      feet = legs.map((l, i) => { let a = 0, up = 0; for (let j = 0; j < n; j++) if (j % 2 === (i === first ? 0 : 1)) { const u = clamp01(k * n - j), was = a; a = lerp(a, dy * (j + 1) / n, smooth(0, 1, u)); if (u > 0 && u < 1) up = Math.sin(u * Math.PI); else if (!u) a = was; }
+        const q = a - dy * smooth(0, 1, k), x = l.hip.position.x; return { x: x * Math.cos(q), y: ANKLE + up * 0.05, z: -x * Math.sin(q), yaw: q }; });
+    } else feet = null;
+    settle(); return k < 1;
   };
   root.throwAt = (t, at, i = 1) => {                                                                                       // wind up, release at time `at`, follow through. True while it lasts
     const u = t - at; if (u < -0.6 || u > 0.7) return false;
@@ -519,8 +555,22 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     if (p.eyes != null || p.mouth || p.feel || p.brows || p.lids) f.act({ open: p.eyes, mouth: p.mouth, feel: p.feel, brows: p.brows, lids: p.lids });
     return settle();
   };
+  // habit(t, name, k): a small thing someone does with their hands or head, k 0 to 1. People with `habits` do theirs by themselves while they stand or sit; root.busy = [[from, to], ...] keeps them still.
+  root.habit = (t, name, k = 1) => {
+    if (k <= 0) return root; const h = HABITS[name]; if (!h) throw new Error(`clay-props: no habit "${name}". Habits: ${Object.keys(HABITS).join(', ')}`);
+    const q = h.pose(t);
+    if (q.hands) q.hands.forEach((p, i) => p && bend(joints[i], PT.set(...p), k));
+    body.rotation.z += (q.sway ?? 0) * k; body.position.y += (q.up ?? 0) * k; body.rotation.x += (q.lean ?? 0) * k; head.rotation.x += (q.nod ?? 0) * k; head.rotation.z += (q.tilt ?? 0) * k; if (q.look != null) head.rotation.y = lerp(head.rotation.y, q.look, k);
+    if (q.face && k > 0.5) f.act(q.face); return root;
+  };
+  const habitNow = (t) => {                                                                  // one at a time, spaced out, never two people on the same beat
+    if (!habits?.length || root.busy.some(([a, b]) => t > a - 0.4 && t < b)) return;
+    const every = 5.2, q = t / every + ph * 1.7, i = Math.floor(q), u = (q - i) * every, name = habits[((i * 7 + seed) % habits.length + habits.length) % habits.length], long = HABITS[name]?.seconds ?? 1.6, at = 1.2;
+    const next = root.busy.map(([a]) => a - 0.4 - t).filter((d) => d > 0), off = Math.min(at + long - u, ...next); if (u < at || off <= 0) return;
+    root.habit(t, name, Math.min(smooth(at, at + 0.4, u), smooth(0, 0.4, off)));
+  };
   root.tick = (t) => {
-    f.tick(t);
+    f.tick(t); if (faced != null) { root.rotation.y = faced; faced = null; }
     const p = root.pose, b = wave(t, 3.2, 0.012, ph), g = glance(t, ph);
     seated = p === 'sit' || p === 'sleep'; feet = null;
     body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, g, 0); f.look(g * 0.5);
@@ -538,6 +588,7 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
       if (p === 'sleep') { head.rotation.set(0.3, 0, 0.25); body.rotation.x = 0.1; f.act({ open: 0, mouth: 'o' }); } else f.act();
     }
     if (p !== 'sleep') f.act();
+    if (p === 'stand' || p === 'sit') habitNow(t);
     settle();
   };
   root.scale.setScalar(size);
@@ -552,10 +603,11 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   const legs = c.legs.map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, c.hip, z); g.add(M(c.leg, O)); inner.add(g); return g; });
   const tail = new THREE.Group(); tail.position.set(...c.tailAt); tail.add(M(c.tail, O)); inner.add(tail);
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
-  tail.rotation.order = 'YXZ';
+  tail.rotation.order = 'YXZ'; root.size = size;
   root.userData.kind = c.kind; root.pose = pose; root.face = f; root.head = head; root.tail = tail;
   root.watch = (target, k = 1) => { gaze(head, f, target, k, { yaw: 1.3 }); return root; };                                  // after tick(t): look at a point or a thing
   const G = mv && strideOf(mv.route.len / size, mv.route.len / every / size, true, { base: c.legLen * 1.3, grow: 0.3, min: c.legLen * 1.8, max: c.legLen * 4.2, reach: c.legLen * 1.45 });
+  root.walks = mv && { R: mv.route, G, every, phase, paws: c.legs, size };
   root.tick = (t) => {
     f.tick(t);
     const p = root.pose, b = wave(t, p === 'sleep' ? 3.6 : 2.2, 0.02, ph);
@@ -823,31 +875,33 @@ export function dancer({ robe = P.roof, trim = P.accent, apron = P.sky, crown, h
   // ribbons hang from under the brim at the back and sides; they fly out with the skirt
   const rib = new THREE.Group(); rib.position.y = 1.14; body.add(rib);
   rib.add(M([Math.PI - 0.5, Math.PI + 0.5, Math.PI - 1.3, Math.PI + 1.3].map((a, k) => ({ roll: [[[Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3], [Math.sin(a) * 0.4, -0.25, Math.cos(a) * 0.4], [Math.sin(a) * 0.44, -0.6, Math.cos(a) * 0.44]], 0.032], color: [P.roof, P.sky, P.leaf, P.accent][(k + seed) % 4] })), O));
-  const arms = sides((s) => {
-    const g = new THREE.Group(); g.position.set(s * 0.22, 0.8, 0); body.add(g);
-    const H = [s * 0.21, -0.47, 0.14], held = s < 0
-      ? [{ roll: [[H, [H[0], H[1] - 0.12, H[2] + 0.03]], 0.026], color: wood }, { drum: [0.15, 0.15, 0.09], at: [H[0], H[1] - 0.27, H[2] - 0.0], rot: [Math.PI / 2, 0, 0], color: dc },
-        ...[0, 0.09].map((z) => ({ ring: [0.15, 0.028], at: [H[0], H[1] - 0.27, H[2] + z], color: trim })), { ball: [0.07, 0.07, 0.02], at: [H[0], H[1] - 0.27, H[2] + 0.095], color: P.roof }]
-      : [{ roll: [[H, [s * 0.23, -0.42, 0.34], [s * 0.17, -0.5, 0.5]], 0.022], color: wood }, { ball: 0.04, at: [s * 0.17, -0.5, 0.5], color: wood }];
-    g.add(M([{ roll: [[[0, 0, 0], [s * 0.14, -0.14, 0.06], [s * 0.2, -0.3, 0.12]], 0.065], color: robe }, { cone: [0.12, 0.16], at: [s * 0.2, -0.42, 0.13], color: trim },
-      { ball: 0.055, at: H, color: skin }, ...held], { ...O, seed: seed + 2 + s }));
-    return [g];
+  const joints = sides((s) => {                                                              // shoulder, elbow, hand; what is held sits in the hand
+    const sh = new THREE.Group(), el = new THREE.Group(), hand = new THREE.Group(), o = { ...O, seed: seed + 2 + s }; sh.position.set(s * 0.22, 0.8, 0); el.position.y = -0.22; hand.position.set(0, -0.27, 0); el.add(hand); sh.add(el); body.add(sh);
+    sh.add(M([{ roll: [[[0, 0.01, 0], [0, -0.11, 0], [0, -0.22, 0]], 0.068], color: robe }], o));
+    el.add(M([{ ball: 0.068, color: robe }, { roll: [[[0, 0, 0], [0, -0.1, 0]], 0.066], color: robe }, { cone: [0.12, 0.17], at: [0, -0.23, 0], color: trim }, { ball: [0.052, 0.058, 0.052], at: [0, -0.26, 0], color: skin }, { ball: [0.02, 0.032, 0.022], at: [-0.035 * s, -0.25, 0.04], rot: [0.5, 0, 0], color: skin }], o));
+    hand.add(M(s < 0 ? [{ roll: [[[0, 0.02, 0], [0, -0.13, 0.02]], 0.026], color: wood }, { drum: [0.15, 0.15, 0.09], at: [0, -0.26, -0.03], rot: [Math.PI / 2, 0, 0], color: dc },
+      ...[-0.03, 0.06].map((z) => ({ ring: [0.15, 0.028], at: [0, -0.26, z], color: trim })), ...[-0.035, 0.065].map((z) => ({ ball: [0.07, 0.07, 0.02], at: [0, -0.26, z], color: P.roof }))]
+      : [{ roll: [[[0, 0, -0.03], [0, 0.03, 0.2], [-0.04, -0.05, 0.36]], 0.022], color: wood }, { ball: 0.04, at: [-0.04, -0.05, 0.36], color: wood }], o));
+    return [{ sh, el, hand, side: s, at: sh.position.clone(), l1: 0.22, l2: 0.26 }];
   });
+  const arms = joints.map((a) => a.sh), pose1 = (i, x, z, e) => { restArm(joints[i], 0, e); arms[i].rotation.set(x, 0, z); if (!i) joints[0].hand.rotation.x = Math.PI - x + e; }, PD = new THREE.Vector3();
   const ph = seed * 0.37 + phase, k = Math.min(1, every / 2.4);
   root.userData.kind = 'person'; root.name = lead ? 'lead dancer' : 'dancer'; root.pose = pose;
-  root.face = f; root.head = head; root.arms = arms; root.body = body; root.skirt = skirt; root.spin = spin;
+  root.face = f; root.head = head; root.arms = arms; root.elbows = joints.map((a) => a.el); root.hands = joints.map((a) => a.hand); root.joints = joints; root.size = size; root.body = body; root.skirt = skirt; root.spin = spin;
+  root.watch = (target, k = 1) => { gaze(head, f, target, k); return root; };                                              // after tick(t), as on person()
+  root.reach = (target, k = 1, hand = 1) => { if (k > 0) { spot(target, PD); body.updateWorldMatrix(true, false); const miss = bend(joints[hand], body.worldToLocal(PD), k); if (k > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss * size); } return root; };
   root.tick = (t) => {
     f.tick(t);
     const b = wave(t, 3.2, 0.01, ph);
     body.position.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, 0, 0);
     if (root.pose === 'stand') {                                                     // still, the drum held up and the beater ready
       spin.rotation.y = 0; skirt.scale.set(1, 1, 1); rib.scale.set(1, 1, 1);
-      arms[0].rotation.set(-1.25, 0, -0.1); arms[1].rotation.set(-0.95, 0, 0.25); head.rotation.y = wave(t, 7, 0.12, ph); f.act(); return;
+      pose1(0, -0.9, -0.66, 0.7); pose1(1, -0.55, 0.42, 1.1); head.rotation.y = glance(t, ph, 2.6, 0.2); f.act(); return;
     }
     const u = (((t / every + phase) % 1) + 1) % 1 * every / k, p = SPIN(u);
     spin.rotation.y = p.s * Math.PI * 2;
     skirt.scale.set(1 + p.flare * 0.3, 1 - p.flare * 0.14, 1 + p.flare * 0.3); rib.scale.set(1 + p.flare * 0.45, 1 - p.flare * 0.3, 1 + p.flare * 0.45);
-    arms[0].rotation.set(-0.7 - p.drum * 0.45, 0, -0.12 - p.flare * 0.8); arms[1].rotation.set(-0.5 - p.drum * 1.0 + p.flare * 0.3, 0, 0.12 + p.flare * 0.8);
+    pose1(0, -0.6 - p.drum * 0.45 + p.flare * 0.3, -0.42 - p.flare * 0.75, 0.65 * (1 - p.flare * 0.8)); pose1(1, -0.45 - p.drum * 0.7 + p.flare * 0.2, 0.42 + p.flare * 0.75, 0.55 + p.drum * 0.95 - p.flare * 0.5);
     body.position.y = p.flare * 0.06;
     if (p.flare > 0.4) f.act({ open: 0.6, mouth: 'o' }); else f.act();
   };

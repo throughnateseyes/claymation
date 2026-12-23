@@ -94,24 +94,27 @@ export function foot(s, off, { S, down }, len, closed) {
 }
 const TOE = 0.1;                                                            // how far the ball of the foot is in front of the ankle
 // stride(R, s, G, legs, size, ankle): the feet of someone s units along route R, in root's space, and how far the hips drop and the body hops.
-export function stride(R, s, G, legs, size, ankle) {
-  const here = R.at(s), c = Math.cos(here.yaw), sn = Math.sin(here.yaw), L = R.len;
+// back: they face the way they came from, so each foot lands toe first. yaw: the body turned another way than the path goes.
+export function stride(R, s, G, legs, size, ankle, back = false, yaw = null) {
+  const here = R.at(s); if (yaw != null) here.yaw = yaw;
+  const c = Math.cos(here.yaw), sn = Math.sin(here.yaw), L = R.len;
   const local = (at, x) => {                                               // a place on the path, x to the side, seen from the walker
     const h = R.at(at); D.set(h.p.x + Math.cos(h.yaw) * x * size, h.p.y, h.p.z - Math.sin(h.yaw) * x * size).sub(here.p).divideScalar(size);
     return { x: D.x * c - D.z * sn, y: D.y, z: D.x * sn + D.z * c, yaw: Math.atan2(Math.sin(h.yaw - here.yaw), Math.cos(h.yaw - here.yaw)) };
   };
   let drop = 0, air = true;
   const feet = legs.map((l, i) => {
-    const o = foot(s, i ? 0.5 : 0, { S: G.S * size, down: G.down }, L, R.closed), x = l.hip.position.x, a = local(o.from, x);
+    const o = foot(s, i ? 0.5 : 0, { S: G.S * size, down: G.down }, L, R.closed), x = l.hip.position.x * (back ? -1 : 1), a = local(o.from, x);
     if (o.w <= 0) {                                                        // down: flat, then up on its toe as the body passes over
-      const heel = clamp((-a.z - 0.05) / 0.12, 0, 1) * 0.6; air = false;
+      const heel = back ? 0 : clamp((-a.z - 0.05) / 0.12, 0, 1) * 0.6; air = false;
       const t = { x: a.x, y: a.y + ankle * Math.cos(heel) + TOE * Math.sin(heel), z: a.z + TOE * (1 - Math.cos(heel)) + ankle * Math.sin(heel), pitch: heel, yaw: a.yaw };   // it turns about the toe, so the toe does not move
       const reach = (l.l1 + l.l2) * 1.05; drop = Math.max(drop, l.hip.position.y - t.y - Math.sqrt(Math.max(0.012, reach * reach - t.z * t.z)));
       return t;
     }
-    const b = local(o.to, x), w = o.w * o.w * (3 - 2 * o.w), up = Math.sin(o.w * Math.PI), start = clamp((-a.z - 0.05) / 0.12, 0, 1) * 0.6;
+    const b = local(o.to, x), w = o.w * o.w * (3 - 2 * o.w), up = Math.sin(o.w * Math.PI), start = back ? 0 : clamp((-a.z - 0.05) / 0.12, 0, 1) * 0.6;
     return { x: lerp(a.x, b.x, w), y: lerp(a.y, b.y, w) + ankle + up * (0.035 + 0.06 * G.S) * (Math.abs(o.to - o.from) > 1e-4 ? 1 : 0) + Math.sin(start) * TOE * (1 - w), z: lerp(a.z + TOE * (1 - Math.cos(start)) + ankle * Math.sin(start), b.z, w), pitch: start * (1 - w) - up * 0.12, yaw: lerp(a.yaw, b.yaw, w) };
   });
+  if (back) feet.forEach((o) => { o.x = -o.x; o.z = -o.z; });                  // seen by someone facing the other way
   const half = (((s / (G.S * size)) * 2) % 1 + 1) % 1, fly = G.down < 0.5 && air ? Math.sin(clamp((half - G.down) / (1 - 2 * G.down), 0, 1) * Math.PI) : 0;
   if (air) { const r = (legs[0].l1 + legs[0].l2) * 1.05, z = G.down * G.S / 2; drop = legs[0].hip.position.y - ankle - Math.sqrt(Math.max(0.012, r * r - z * z)); }
   return { here, feet, y: -Math.max(0, drop) + fly * (0.5 - G.down) * 0.4 };

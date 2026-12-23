@@ -9,7 +9,7 @@ description: >-
   when the user names a place, story or product and wants it "in clay". Not for pottery, ceramics or real clay craft.
 compatibility: Needs a browser with WebGL2 (three.js r160 loads from a CDN). The scripts need Node 22+ and Chrome, Edge or Chromium (set CHROME to its path if it is not found), and nothing else.
 metadata:
-  version: "0.11.0"
+  version: "0.12.0"
 ---
 
 # Claymation
@@ -163,6 +163,11 @@ and films.
   `toss()`: see Acting in `references/props.md`. Snow, a snowman and gifts are props too.
 - **Hands and eyes.** `kid.take(t, mug, { at, until })` picks a thing up and puts it down, `reach` touches, `watch` looks, `walkTo` arrives.
   Use them instead of arm angles, and have bystanders `watch` whoever acts: see "Reach, take, look, arrive" in `references/props.md`.
+- **Two people, one thing.** `pass` (hand it over), `hug`, `highFive`, `holdHands`, `carry` in `lib/clay-duet.js`; `place` and `arrive` stand people where they can
+  reach each other. See "Two people, one thing" in `references/props.md`.
+- **Characters worth keeping.** `node <this skill>/scripts/cast.mjs list` shows who the user has saved: use them when the brief names them. Build a new lead in its own
+  `cast/<name>.js`, and offer to save it when they like it. Give each lead a `gait` and two `habits`.
+- **Marks.** Footprints as each foot lands, bites out of a bun, a dent in a cushion: `lib/clay-marks.js`.
 - **Pose to pose.** Anyone who acts holds a pose, then gets to the next in a few frames. Write the poses as a list
   with `beats()` from `lib/clay-acting.js` and apply them with `person.strike()`; never ease a character from one
   value to another with `smooth()` or `wave()`, which looks computer-made. See Acting in `references/props.md`.
@@ -189,7 +194,7 @@ and films.
 
 `assets/examples/san-francisco.js` (a real city), `night-market.js` (a night scene with a character who acts) and
 `christmas-square.js` (snow, people who throw, carry and build, physics, clips cut for vertical and wide) are
-20 to 30 KB each: search them for a technique, do not read them whole, do not copy them.
+20 to 30 KB each, and `snow-day.js` (two people acting together, a planned and checked film) is 9 KB: search them for a technique, do not read them whole, do not copy them.
 
 ### 6. Judge it
 
@@ -200,6 +205,7 @@ node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it wi
 node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
 node <this skill>/scripts/capture.mjs my-scene compare=refs/a.jpg@wide     # with photos: each photo beside its shot (references/photos.md)
 node <this skill>/scripts/capture.mjs my-scene turnaround                  # each piece you sculpted, from four sides and beside the kit's person and dog
+node <this skill>/scripts/capture.mjs my-scene direct --size reel            # a film with people: every cut held to its plan, with a better camera where one is needed (below)
 node <this skill>/scripts/capture.mjs my-scene review                      # a second opinion from someone who has not seen the scene (below)
 ```
 
@@ -240,6 +246,11 @@ Look at the sheet, not at a pile of stills, next to the closest picture in `refe
   between moves, and does each move take 2 to 5 frames? The job also prints one line per moving thing, such as
   `kid A  ..256751...  holds and moves` (`.` still, `-` settling, `1-9` how far it moved). A lead that reads
   `never still` or `long glide` needs holds. Name what you want to follow first: `kid.name = 'kid A'`.
+
+**Direct it.** For a film where somebody does something, read `references/directing.md`, write one line a cut with `stage.plan([...])` (who acts, what, at which
+second, who reacts), and run `direct` at the size it will be posted. It photographs each action before, on and after, and prints `OK`, or `FIX` with what is wrong: the actor
+hidden, small or turned away, nothing happening at the moment planned, nobody reacting, a cut too soon, a jump, something left over on the second play. `TRY` is a camera
+it has already tested. Fix every `FIX` without asking, up to three rounds, then look at the picture yourself.
 
 **A second opinion, before the storyboard.** You are the worst judge of what you built: you know what it is meant to
 be. `review` saves the opening frame, a sheet labelled only 1, 2, 3, and `review.md`, a prompt for a stranger. If you
@@ -295,7 +306,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 
 | File | When |
 |---|---|
-| `references/gallery.md` | Before sculpting and when judging: six finished scenes, what was asked, why they work |
+| `references/gallery.md` | Before sculpting and when judging: seven finished scenes, what was asked, why they work |
 | `references/look.md` | The frame looks like plastic, flat, washed out or full-size; a mood of your own; knitted clothes, cotton snow |
 | `references/photos.md` | There are reference photos, given or found: reading them, colours, a shot per photo, comparing |
 | `references/props.md` | Always, before sculpting: the ready-made props and their options, faces and talking, felt, wool, paper and wire |
@@ -304,4 +315,5 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 | `references/sound.md` | Adding ambience, cues or music |
 | `references/places.md` | A real city, landmark or address, or anything "to scale" |
 | `references/motion-and-film.md` | Characters, cameras, films, vertical video, physics |
+| `references/directing.md` | Any film where someone does something: planning the cuts, `direct`, fixing what it finds |
 | `references/games-and-pages.md` | A game, a scroll story, a web page, a product shot; the live page's walk mode and frame shapes |

@@ -248,6 +248,13 @@ node capture.mjs my-scene still=0,2.5 moods           # stills
 The MP4 is 24 frames a second with each clay frame held for two. It has sound only if the scene calls `stage.sound` (see `references/sound.md`). Before adding music or voice in an
 editor, keep the project at 24 fps: converting to 30 or 60, or turning on motion smoothing, ruins the effect.
 
+## Directing
+
+For a film with people in it, say what each cut is for with `stage.plan([...])` and let `capture.mjs my-scene direct` hold the footage to it:
+is the action seen, does it land, does anyone react, does the film play the same twice. See `references/directing.md`.
+
+`frame(stage, who, { when: 5.9 })` frames people where they stand at that second of the film. Without it they are framed where they start.
+
 ## A 20-second story that works
 
 | Seconds | Beat |

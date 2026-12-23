@@ -139,6 +139,8 @@ function normals(g) {
   g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
 }
 
+export { normals as smoothNormals };                                                 // clay-marks.js reshapes finished models
+
 // Push a clean shape out of true, then store two more hand-touched poses ("boil") and the clean original.
 // Morph slots: 0 and 1 are boil poses, 2 is the untouched machine-perfect shape.
 export function sculpt(base, { wobble, grain, boil = 0.3, seed = 1 } = {}) {
@@ -1325,6 +1327,9 @@ export function createStage(canvas, settings = {}) {
     rigs(r = true) { o.rigs = r; return stage; },
     // the shot on screen now, in a film or out of it
     get shotNow() { if (cam.mode === 'film' && reel.length) { let u = stage.t % stage.duration; for (const r of reel) { if (u < r.seconds) return r.shot; u -= r.seconds; } return reel[reel.length - 1].shot; } return cam.mode === 'shot' ? cam.name ?? Object.keys(shots)[0] : cam.mode; },
+    // plan([{ who, does, at, react, eye, why }, ...]): what each cut of the film is for, one entry a cut (null: no acting in it). Changes nothing on screen;
+    // `capture.mjs direct` holds the footage to it. See references/directing.md
+    planned: null, plan(list) { stage.planned = list; return stage; },
     // lamp({ at, color, power, reach, by }): a real light. Glowing lumps shine but do not light their neighbours; this does. At most about 6.
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
     // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back?, focus? } })

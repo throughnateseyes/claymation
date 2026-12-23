@@ -113,6 +113,7 @@ pivot.position.set(0, 0.9, 0.2); pivot.add(make(horn())); monk.body.add(pivot);
 stage.add(monk, (t) => { monk.tick(t); monk.strike({ lift: 0.45, look: 0 }); pivot.rotation.x = 0.36 - blow(t).up * 0.36; });   // blow: beats()
 ```
 
+- A dancer has elbows and hands too: `reach` and `watch` work as on `person()`.
 - Dancers in a ring: give each its own `phase` so they do not all spin on the same frame. To circle the ring, move
   the root yourself; the spin stays inside.
 - A farmhouse on `terraces` needs a field deeper than the house (1.2): use `step: 1.8` or more, and put it in the
@@ -207,6 +208,87 @@ the hands and clear their own coat and whatever they stand next to: stand them a
 to the lens. Nothing should rise by itself: lift it, then toss it the last bit. Set `.pose` before `tick(t)`. Something that happens once in a film
 (a head put on a snowman) is a carry and a `toss()`, plus `popIn(part, t, at)` for what appears. Check any action with
 `capture.mjs my-scene motion=1,FROM`: see Judging movement in `references/motion-and-film.md`.
+
+`take` also has `palm: [side, up, front]`: which side of the thing the hand is on, when the usual one hides it from the lens.
+`walkTo(..., { back: true })` walks backwards. `turnTo(t, target, at, seconds)` turns someone on the spot with small steps.
+
+**Order inside a tick:** everybody's `tick(t)`, then the walks, then whatever moves things (`take`, `pass`, `carry`), then `watch`. Someone who
+looks at a mug before it is moved looks at where it was a frame ago. Call `take` and `pass` on every tick, not only in some seconds.
+
+### A walk and habits of their own
+
+```js
+person({ gait: 'shuffle', habits: ['glasses', 'hips'] })
+```
+
+- `gait`: `stroll`, `bouncy`, `shuffle`, `march`, `tiptoe`, `waddle` or `strut`, or your own `{ stride, swing, bounce, sway, lean }`. Give the
+  grandparent and the child different ones: people are recognised by their walk before their face.
+- `habits`: small things they do by themselves while they stand or sit: `glasses`, `scratch`, `hips`, `rub`, `yawn`, `bounce`, `tilt`, `chin`, `chest`.
+  Two each. They stop while someone reaches or acts; `p.busy = [[from, to]]` keeps them still for a moment that matters.
+  `habit(t, name, k)` does one on cue.
+
+### Two people, one thing
+
+`lib/clay-duet.js` is for what needs both. Call these in one tick, after both have had their `tick(t)`. A whole film of it is `assets/examples/snow-day.js`.
+
+```js
+import { place, arrive, pass, hug } from './lib/clay-duet.js';
+const way = arrive(gran, kid, 'give', [-3.3, 2.1]);                     // a path that ends where the two can reach each other
+stage.add(kid); stage.add(gran);
+stage.tick((t) => {
+  gran.tick(t); kid.tick(t); kid.walkTo(t, way, 0, 4.1);
+  pass(t, mug, [{ who: kid, hand: 'both' }, { who: gran, at: 5.9 }, { at: 14.9, to: [0.8, 0.38, 0.2] }]);   // kid has it, gran takes it, down on the stump
+  hug(gran, kid, act(t).hug);                                           // k 0 to 1, a beats() channel
+});
+```
+
+| Call | Does |
+|---|---|
+| `place(a, b, how, { side })` | stands `b` where it works. `how`: `give`, `hug`, `five`, `talk` (face to face), `hands`, `pat` (side by side), `stroke` (beside an animal). Sizes are allowed for |
+| `arrive(a, b, how, from)` | the path for `b.walkTo` that ends there, coming in the right way round |
+| `pass(t, thing, steps)` | one thing through several hands. A step is `{ who, at, hand, hold }` or `{ at, to }` to put it down. Both hold on for a quarter of a second, and look where people look |
+| `hug(a, b, k, { side })` | the small one's face goes to the big one's chest. If it is turned away from the lens, `side: -1` |
+| `highFive(t, a, b, at)` | hands up, a wait, a clap at second `at` |
+| `holdHands(a, b, k, { t })` | the near hands meet; pass `t` and they swing. Works walking, if both paths have the same shape |
+| `pat(t, a, b, k)`, `stroke(t, who, animal, k)` | a hand on a shoulder; a hand on a dog that shuts its eyes |
+| `carry(t, a, b, box, { path, at, until })` | they bend, lift, walk it along `path` and put it down. One walks backwards. Stand them with `carrySpots(a, b, box, path)` |
+
+People turned exactly face to face show the lens two ears. Turn each about 20 degrees toward it while they talk, square on for the hug.
+
+### Someone you will use again
+
+A character you like is worth keeping: same face, clothes, walk and habits in the next film, whatever colours that one uses.
+
+```
+node <this skill>/scripts/cast.mjs list                       # who is on the shelf already. Look before inventing someone
+node <this skill>/scripts/cast.mjs new my-scene Pip           # my-scene/cast/pip.js, to fill in
+node <this skill>/scripts/cast.mjs show my-scene pip          # a picture: front, side, back, walking
+node <this skill>/scripts/cast.mjs save my-scene pip          # on the shelf (~/.claymation/cast), with its picture
+node <this skill>/scripts/cast.mjs add other-scene pip        # into another project
+```
+
+```js
+import pip from './cast/pip.js';
+const p = stage.add(pip({ pose: 'stand' }));                  // only this scene's business: pose, path, umbrella, a coat for the weather
+```
+
+The file is `export default character(name, look, extra)` from `lib/clay-cast.js`: `look` is `person()`'s options, `extra(p)` hangs on what no option covers. It may only
+import from `../lib/`. `save` and `add` refuse to overwrite a different one without `--replace`. Save someone when the user says they like them, or asks for a series.
+
+### What they leave behind
+
+`lib/clay-marks.js`. Marks tell a story in a still: someone came this way, someone was hungry.
+
+```js
+import { footprints, eaten, dented } from './lib/clay-marks.js';
+stage.add(footprints(kid, { path: way, from: 0, to: 4.1 }));            // the same path and seconds as walkTo; each print appears as its foot lands
+stage.add(footprints(dog));                                             // someone on a `path` of their own; paws for a cat or dog. Filled in before they come round again
+const bun = stage.add(eaten(bread({ kind: 'bun' }), 3, { side: -1 }));  // three bites, from the left
+bun.eat(t, [2, 3.5, 5]);                                                // in the tick
+const cushion = stage.add(dented(lumps, { at: [0, 0.5, 0], r: 0.33 })); cushion.at(t, [1]);
+```
+
+`color` is the pressed ground: a shade darker than what they walk on, bluer for snow, browner for sand. `rim: null` for mud.
 
 ## Faces: a drawer of mouths
 

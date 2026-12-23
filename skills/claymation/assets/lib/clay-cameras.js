@@ -51,6 +51,7 @@ const pointOf = (stage, p) => (p?.isObject3D ? boxOf(stage, p).getCenter(new THR
 /* ---------- auto-framing ---------- */
 // Half-angle tangents of the frame, matching focusLens: the lens is the short side; a tall frame widens to 0.62 at most.
 const tans = (lens, aspect) => { const t = Math.tan(lens * D2R / 2); return aspect >= 1 ? [t * aspect, t] : [t / Math.max(aspect, 0.62) * aspect, t / Math.max(aspect, 0.62)]; };
+const at = (stage, t, make) => { pose(stage); const was = stage.t; stage.pose(t); stage.scene.updateMatrixWorld(true); try { return make(); } finally { stage.pose(was); } };
 const isIn = (ob, root) => { for (; ob; ob = ob.parent) if (ob === root) return true; return false; };
 const vis = (ob) => { for (; ob; ob = ob.parent) if (!ob.visible) return false; return true; };
 
@@ -82,8 +83,10 @@ function blocked(stage, box, from, to, own) {
 //   tall    the 9:16 version's own { fill, from, height, turn, aim, ground }. By default a tall frame lets a wide subject
 //           fill more of the width (it would be tiny otherwise) and tips down until the bottom of the frame lands on
 //           the set, not past its edge; ground: false keeps the angle.
+//   when    a second of the film: frame people where they stand then, not where they start
 //   extra   anything else (move, seconds, lens, blur, roll, to) is copied onto the spec
-export function frame(stage, subject, o = {}) {
+export function frame(stage, subject, { when, ...o } = {}) {
+  if (when != null) return at(stage, when, () => frame(stage, subject, o));
   const { fill = 0.6, from = 'front-left', height = 'eye', turn = 0, aim = [0, 0], focus, clear = true, floor, tall = {}, ...extra } = o;
   const box = boxOf(stage, subject), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const far = (stage.options.haze?.[0] ?? stage.options.radius * 3) * 1.15;   // past the haze everything is washed out: crop instead
@@ -133,7 +136,8 @@ export const topDown = (stage, s, o) => frame(stage, s, { fill: 0.85, from: 'fro
 export const macro = (stage, s, o) => frame(stage, s, { fill: 0.95, from: 'front-left', height: 8, lens: Math.min(32, stage.options.lens + 4), blur: 1.6, ...o });
 export const tiltShift = (stage, s, o) => frame(stage, s, { fill: 1.1, from: 'front', height: 46, lens: Math.min(32, stage.options.lens + 4), blur: 2.6, clear: false, ...o });
 // Over a character's shoulder toward what it looks at. The shoulder stays soft in the foreground; focus is on the target.
-export function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, lens, ...extra } = {}) {
+export function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, lens, when, ...extra } = {}) {
+  if (when != null) return at(stage, when, () => overShoulder(stage, who, target, { side, back, fill, ...(lens ? { lens } : {}), ...extra }));
   const a = boxOf(stage, who), ac = a.getCenter(new THREE.Vector3()), as = a.getSize(new THREE.Vector3());
   const tb = boxOf(stage, target), tc = tb.getCenter(new THREE.Vector3()), L = lens ?? stage.options.lens;
   const fwd = tc.clone().sub(ac).setY(0).normalize(), right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), h = as.y;

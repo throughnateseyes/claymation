@@ -1,6 +1,24 @@
 # Changes
 
-## Unreleased
+## 0.12.0 (2026-12-23)
+**Two people, one thing**
+- New: `clay-duet.js`. Hand something over, hug, high five, hold hands, pat a shoulder, stroke a dog, carry a box together. It works out where each must stand
+  from their sizes, so a child and a grandparent meet in the middle.
+- People have a walk (`gait`) and small `habits` of their own. New: `turnTo`, walking backwards, and `palm` on `take`.
+- The festival `dancer` has elbows and hands: it can `reach` and `watch`, and holds its drum up.
+
+**A director**
+- New: `stage.plan([...])` says who acts, what and when in each cut, and who reacts. `capture.mjs direct` photographs every action before, on and after,
+  lists what does not work and suggests a camera it has tested. It also plays the film twice and names anything that ends up somewhere else.
+- `frame()` takes `when`: people are framed where they stand at that second.
+
+**A cast you keep**
+- New: `cast.mjs` saves a character (look, clothes, walk, habits, own colours) on a shelf outside the skill and adds it to any project.
+
+**Marks**
+- New: `clay-marks.js`. Footprints and paw prints that appear as each foot lands, bites out of food, dents in cushions.
+- New example: `snow-day.js`, a kid, a grandmother, a mug and a bun.
+
 **People with elbows, planted feet and eyes that follow**
 - New: `clay-body.js`, the armature inside people and animals. Arms have an elbow and a mitten hand with a thumb; legs have a knee and an ankle.
 - New on `person()`: `reach` (a palm goes to a point or a thing), `take` (pick it up, carry it, put it down), `watch` (eyes first, then the

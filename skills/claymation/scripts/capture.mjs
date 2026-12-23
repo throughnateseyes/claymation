@@ -23,6 +23,8 @@
 //                                black, pure white or grey clay, and (when the spec has a PALETTE line) clay far from that palette
 //         turnaround[=NAME,...]  ONE JPEG: each hand-made piece alone from the front, side, back and other side, then standing beside
 //                                the kit's own person and dog, with their heights. Default: everything named or with a face of your own
+//         direct                 each cut of the film against stage.plan([...]): ONE JPEG of every action (before, on it, after), a verdict for each
+//                                cut and a better camera where one is needed, plus director.md for a second director. See references/directing.md
 //         review                 a second opinion: the opening frame and a sheet with no labels about the brief, plus review.md,
 //                                a prompt for a fresh agent that has not seen the scene. See references/look.md
 //         compare=PHOTO@SHOT,... ONE JPEG: each reference photo beside the shot that should match it, plus both tones
@@ -37,7 +39,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { launch, ready, size, project } from './chrome.mjs';
 
-const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb', 'turnaround', 'review'];
+const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb', 'turnaround', 'review', 'direct'];
 const FLAGS = new Set(['json', 'silent']);                                                                    // flags that take no value
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
 { const k = args.indexOf('--bounce'); if (k >= 0) opt.bounce = args.splice(k, 2)[1]; }
@@ -354,6 +356,23 @@ try {
     const md = path.join(dirR, 'review.md'); fs.writeFileSync(md, prompt); console.log('saved', md);
     console.log('review', 'give a fresh agent ONLY review.md (it names the two pictures). Do not tell it the subject or show it scene.js. Then compare its answer with SUBJECT, ICONS and HERO in the spec');
   };
+  /* direct: hold the film to its plan */
+  const direct = async () => {
+    const r = await run(`__audit.direct(${W}, ${H})`); await run(home);
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}director-${opt.size}.jpg`), sec = (x) => Math.round(x * 10) / 10;
+    fs.writeFileSync(f, Buffer.from(r.d.split(',')[1], 'base64')); console.log('saved', f, `${r.w}x${r.h}`);
+    const wide = Math.max(...r.rows.map((x) => `cut ${x.cut} ${x.shot}`.length), 8); let left = 0;
+    for (const x of r.rows) {
+      const id = `cut ${x.cut} ${x.shot}`.padEnd(wide); left += x.fix.length;
+      if (!x.fix.length) console.log(id, ' OK  ', `${x.does} at ${sec(x.at)} s`);
+      for (const n of x.fix) console.log(id, ' FIX ', n); for (const n of x.tries) console.log(id, ' TRY ', n);
+    }
+    for (const n of r.general) { left++; console.log('the film'.padEnd(wide), ' FIX ', n); }
+    report.direct = { cuts: r.rows, film: r.general, left };
+    const md = path.join(out, 'director.md'), lines = r.rows.map((x) => `- Cut ${x.cut}, ${sec(x.from)} to ${sec(x.to)} s: ${x.does} at ${sec(x.at)} s.${x.react ? ` ${x.react} reacts.` : ''}${x.eye ? ` The eye goes to ${x.eye}.` : ''}${x.why ? ` Its job: ${x.why}.` : ''}`).join('\n');
+    fs.writeFileSync(md, fs.readFileSync(new URL('../references/director-prompt.md', import.meta.url), 'utf8').replaceAll('{SHEET}', () => f).replaceAll('{PLAN}', () => lines)); console.log('saved', md);
+    console.log('direct', left ? `${left} to fix. Fix them all, then run direct again: three rounds at most` : 'every cut does what the plan says. Now look at the picture: would each middle frame read with its label covered?');
+  };
   for (const job of jobs) {
     const [kind, v] = job.split('=');
     if (kind === 'still') for (const t of (v ?? '0').split(',')) await still(`still-${t}`, Number(t));
@@ -386,6 +405,7 @@ try {
     else if (kind === 'glb') await glb(Number(v ?? 0));
     else if (kind === 'turnaround') await turnaround((v ?? '').split(',').filter(Boolean));
     else if (kind === 'review') await review();
+    else if (kind === 'direct') await direct();
   }
   report.errors = [...new Set(errors)].map((e) => String(e).slice(0, 900));
   if (errors.length) { bad = 1; console.error('page errors:\n' + report.errors.slice(0, 3).join('\n')); }

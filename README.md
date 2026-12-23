@@ -18,9 +18,10 @@ Every picture and film on this page is a real render from the skill, made by an 
 
 ## Watch the films
 
-Each was made by an agent from a sentence or a few pictures. All have sound except the Christmas square, which is
+Each was made by an agent from a sentence or a few pictures. All have sound except the Christmas square and the snow day, which are
 silent so you can put your own music on it.
 
+- Snow day, a kid brings their grandmother cocoa (18 s): [vertical](https://github.com/throughnateseyes/claymation/releases/download/v0.12.0/snow-day-vertical.mp4), [wide](https://github.com/throughnateseyes/claymation/releases/download/v0.12.0/snow-day-wide.mp4)
 - Christmas square, from three reference pictures (17 s): [vertical](https://github.com/throughnateseyes/claymation/releases/download/v0.4.0/christmas-square-vertical.mp4), [wide](https://github.com/throughnateseyes/claymation/releases/download/v0.4.0/christmas-square-wide.mp4)
 - [Night market](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/night-market.mp4) (16 s, vertical)
 - [Ramen shop](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/ramen-shop.mp4) (17 s, vertical)
@@ -110,7 +111,8 @@ To spend less:
 
 ## Things that act, and things that fall
 
-People can wear knitted hats and scarves, walk in, look at things, pick them up, throw, duck, lift and hold. Snow falls and settles on roofs. A small physics
+People can wear knitted hats and scarves, walk in, look at things, pick them up, throw, duck, lift and hold. Two of them can hand something
+over, hug, high five, hold hands or carry a box together, and they leave footprints in the snow. Snow falls and settles on roofs. A small physics
 step works out throws, bounces and splats once, so they film the same every time. Before the final render you get a
 storyboard with three frames per cut, so you can see the action, not only the framing. As soon as the hero is built the
 agent opens the scene as a live page: switch cameras, drag to look around, walk inside the set at puppet height, pick a
@@ -123,6 +125,16 @@ The agent cannot watch a video, so it checks movement on a motion sheet: every f
 line for each moving thing showing which frames it held and how far it moved.
 
 ![motion sheet](gallery/motion-sheet.jpg)
+
+For a film with a story, the agent first writes down who does what in each cut and who reacts. Then it checks the footage against that plan, before, on
+and after each action, and fixes what does not read: a face turned away, a mug hidden behind an arm, a hug that is cut too soon.
+
+![A child brings their grandmother cocoa through the snow, shot by shot](gallery/director.jpg)
+
+## Characters you keep
+
+Like someone in a scene? Say "save them". Their face, clothes, colours, walk and habits go on a shelf on your computer (`~/.claymation/cast`), and "put Pip in a bakery" works in
+any later project.
 
 ## From photos
 
@@ -153,7 +165,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | Path | What it is |
 |---|---|
 | `SKILL.md` | The laws of the look, the spec to fill in, and the workflow. Always read |
-| `references/` | A gallery of finished scenes, props, photos, look, sculpting, tabletop, sound, real places, motion and film, games and pages. Read when needed |
+| `references/` | A gallery of finished scenes, props, photos, look, sculpting, tabletop, sound, real places, motion and film, directing, games and pages. Read when needed |
 | `assets/lib/claykit.js` | The clay: material, sculpting, lighting, lens, 12 fps clock, quality levels, video export |
 | `assets/lib/clay-props.js` | About 40 ready-made props: trees, houses, stalls, people, animals, vehicles, food |
 | `assets/lib/clay-table.js` | Puts the set on a real desk in a real room, with the maker's mess and a behind-the-scenes shot |
@@ -170,12 +182,15 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-batch.js` | Draws many models in one go, so scenes run on weaker machines |
 | `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle, and mouths that follow the words |
 | `assets/lib/clay-body.js` | The armature inside people and animals: elbows that bend to reach, feet that stay planted, eyes that follow |
+| `assets/lib/clay-duet.js` | Two people doing one thing: hand over, hug, high five, hold hands, carry |
+| `assets/lib/clay-marks.js` | Footprints, bites and dents |
+| `assets/lib/clay-cast.js` | A character in one file, the same in every scene |
 | `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
 | `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |
-| `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, and the Christmas square |
+| `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, the Christmas square, and a snow day with a kid and their grandmother |
 | `assets/gallery/` | Finished scenes with the prompt that made each one: the quality bar the agent aims for |
-| `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
+| `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement and direction, `cast` keeps characters, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
 
 
 ## The demo

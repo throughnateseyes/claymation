@@ -954,6 +954,8 @@ function normals(g) {
   g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
 }
 
+                                                 // clay-marks.js reshapes finished models
+
 // Push a clean shape out of true, then store two more hand-touched poses ("boil") and the clean original.
 // Morph slots: 0 and 1 are boil poses, 2 is the untouched machine-perfect shape.
 function sculpt(base, { wobble, grain, boil = 0.3, seed = 1 } = {}) {
@@ -1716,7 +1718,14 @@ function face({ size = 1, gap = 0.3, cheeks = '#ff9eb1', sleepy = false, head = 
     setMouth(want.mouth ?? f.mouth ?? 'smile');
   };
   g.scale.setScalar(size);
+  // look(yaw, pitch): slide the eyes round the head, in radians, as far as beads go (0.2). tick() looks straight ahead again.
+  const C = new THREE.Vector3(H[3], H[4], H[5]), gazeE = new THREE.Euler(0, 0, 0, 'YXZ'), gazeP = new THREE.Vector3();
+  g.look = (yaw = 0, pitch = 0) => {
+    const lim = (v, m) => Math.min(m, Math.max(-m, v)); gazeE.set(lim(pitch, 0.16), lim(yaw, 0.2), 0); gazeP.copy(C).negate().applyEuler(gazeE).add(C);
+    for (const m of [eyes, glint, lidM]) { m.rotation.copy(gazeE); m.position.copy(gazeP); }
+  };
   g.tick = (t) => {
+    g.look();
     blink = ((t + gap * 7 + ph) % 3.4) < 0.16; lid = blink ? 0.1 : sleepy ? 0.32 + wave(t, 5, 0.08) : 1; show();
   };
   // act({ feel, mouth, open, brows, lids, eyes }): hold an expression. act() goes back to blinking and smiling.
@@ -2133,6 +2142,9 @@ function createStage(canvas, settings = {}) {
     rigs(r = true) { o.rigs = r; return stage; },
     // the shot on screen now, in a film or out of it
     get shotNow() { if (cam.mode === 'film' && reel.length) { let u = stage.t % stage.duration; for (const r of reel) { if (u < r.seconds) return r.shot; u -= r.seconds; } return reel[reel.length - 1].shot; } return cam.mode === 'shot' ? cam.name ?? Object.keys(shots)[0] : cam.mode; },
+    // plan([{ who, does, at, react, eye, why }, ...]): what each cut of the film is for, one entry a cut (null: no acting in it). Changes nothing on screen;
+    // `capture.mjs direct` holds the footage to it. See references/directing.md
+    planned: null, plan(list) { stage.planned = list; return stage; },
     // lamp({ at, color, power, reach, by }): a real light. Glowing lumps shine but do not light their neighbours; this does. At most about 6.
     lamp({ at = [0, 1, 0], color = '#ffc46b', power = 8, reach = 5, by = 'night' } = {}) { const l = new THREE.PointLight(color, 0, reach, 1.6); l.position.set(...at); lamps.push({ l, power, by }); scene.add(l); return l; },
     // shot(name, { pos, tgt, focus?, to?: { pos?, tgt? }, seconds?, tall?: { pos?, tgt?, back?, focus? } })
@@ -2418,7 +2430,7 @@ async function mount(canvas, scene, settings = {}) {
   return stage;
 }
 
-return { clamp01, lerp, lin, smooth, bump, easeInOut, overshoot, rng, noise, fbm, bounceLight, clayDetail, clayCrease, sculpt, mold, matOf, addMaterial, clay, model, scatter, wave, hop, squash, popIn, toss, track, EXPRESSIONS, face, buddy, geo, inside, coast, land, MOODS, addMood, SHAPES, FORMATS, TIERS, createStage, mount, THREE };
+return { clamp01, lerp, lin, smooth, bump, easeInOut, overshoot, rng, noise, fbm, bounceLight, clayDetail, clayCrease, sculpt, mold, matOf, addMaterial, clay, model, scatter, wave, hop, squash, popIn, toss, track, EXPRESSIONS, face, buddy, geo, inside, coast, land, MOODS, addMood, SHAPES, FORMATS, TIERS, createStage, mount, THREE, smoothNormals: normals };
 })();
 const m8 = (() => {
 // clay-cameras.js: shots without guessing coordinates. Every call returns a plain shot spec for stage.shot(name, spec).
@@ -2474,6 +2486,7 @@ const pointOf = (stage, p) => (p?.isObject3D ? boxOf(stage, p).getCenter(new THR
 /* ---------- auto-framing ---------- */
 // Half-angle tangents of the frame, matching focusLens: the lens is the short side; a tall frame widens to 0.62 at most.
 const tans = (lens, aspect) => { const t = Math.tan(lens * D2R / 2); return aspect >= 1 ? [t * aspect, t] : [t / Math.max(aspect, 0.62) * aspect, t / Math.max(aspect, 0.62)]; };
+const at = (stage, t, make) => { pose(stage); const was = stage.t; stage.pose(t); stage.scene.updateMatrixWorld(true); try { return make(); } finally { stage.pose(was); } };
 const isIn = (ob, root) => { for (; ob; ob = ob.parent) if (ob === root) return true; return false; };
 const vis = (ob) => { for (; ob; ob = ob.parent) if (!ob.visible) return false; return true; };
 
@@ -2505,8 +2518,10 @@ function blocked(stage, box, from, to, own) {
 //   tall    the 9:16 version's own { fill, from, height, turn, aim, ground }. By default a tall frame lets a wide subject
 //           fill more of the width (it would be tiny otherwise) and tips down until the bottom of the frame lands on
 //           the set, not past its edge; ground: false keeps the angle.
+//   when    a second of the film: frame people where they stand then, not where they start
 //   extra   anything else (move, seconds, lens, blur, roll, to) is copied onto the spec
-function frame(stage, subject, o = {}) {
+function frame(stage, subject, { when, ...o } = {}) {
+  if (when != null) return at(stage, when, () => frame(stage, subject, o));
   const { fill = 0.6, from = 'front-left', height = 'eye', turn = 0, aim = [0, 0], focus, clear = true, floor, tall = {}, ...extra } = o;
   const box = boxOf(stage, subject), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const far = (stage.options.haze?.[0] ?? stage.options.radius * 3) * 1.15;   // past the haze everything is washed out: crop instead
@@ -2556,7 +2571,8 @@ const topDown = (stage, s, o) => frame(stage, s, { fill: 0.85, from: 'front', he
 const macro = (stage, s, o) => frame(stage, s, { fill: 0.95, from: 'front-left', height: 8, lens: Math.min(32, stage.options.lens + 4), blur: 1.6, ...o });
 const tiltShift = (stage, s, o) => frame(stage, s, { fill: 1.1, from: 'front', height: 46, lens: Math.min(32, stage.options.lens + 4), blur: 2.6, clear: false, ...o });
 // Over a character's shoulder toward what it looks at. The shoulder stays soft in the foreground; focus is on the target.
-function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, lens, ...extra } = {}) {
+function overShoulder(stage, who, target, { side = 1, back = 1, fill = 0.55, lens, when, ...extra } = {}) {
+  if (when != null) return at(stage, when, () => overShoulder(stage, who, target, { side, back, fill, ...(lens ? { lens } : {}), ...extra }));
   const a = boxOf(stage, who), ac = a.getCenter(new THREE.Vector3()), as = a.getSize(new THREE.Vector3());
   const tb = boxOf(stage, target), tc = tb.getCenter(new THREE.Vector3()), L = lens ?? stage.options.lens;
   const fwd = tc.clone().sub(ac).setY(0).normalize(), right = new THREE.Vector3().crossVectors(fwd, UP).normalize(), h = as.y;

@@ -1,6 +1,7 @@
 // Runs inside the scene page (capture.mjs loads it). The checks a stranger's eye makes that the brightness numbers miss:
 //   __audit.blocked(W, H)    over the whole film: is the shot's subject hidden behind something nearer the lens?
 //   __audit.build(palette)   on the set: floating or sunk things, characters inside each other, parts too thin for clay, off colours
+//   __audit.direct(W, H)     each cut against stage.plan(): is the action seen, does it land, does anyone react, and a better camera if not
 //   __audit.turn(names, W, H) each hand-made piece from four sides, then beside the kit's own person and dog
 // Every function leaves the scene, camera and renderer as it found them.
 (() => {
@@ -298,6 +299,103 @@
     return { d, report, w: Wc, h: Hc };
   }
 
-  window.__audit = { blocked, build, away, turn };
+  /* ---------- direct: the footage against stage.plan() ---------- */
+  async function direct(W, H) {
+    const plan = C.planned; if (!Array.isArray(plan) || !plan.length) throw new Error('direct: scene.js has no stage.plan([...]). One entry a cut: { who, does, at, react }. See references/directing.md');
+    if (!C.hasFilm) throw new Error('direct: there is no film to direct. Give the scene a stage.film([...]) first');
+    const cams = await import(new URL('lib/clay-cameras.js', location.href).href), cuts = C.cuts, fps = C.options.fps, first = 1 / fps + 0.005, tall = W < H, t0 = C.t, w = tall ? 144 : 240, h = Math.round(w * H / W), list = meshes(), rows = [], general = [];
+    const arr = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]), cast = [...new Set(plan.flatMap((p) => (p ? [...arr(p.who), ...arr(p.react), ...arr(p.eye)] : [])))];
+    for (const o of cast) if (!o?.isObject3D) throw new Error('direct: who, react and eye must be things on the set (kid, mug), not names');
+    const under = (m, o) => { for (let q = m; q; q = q.parent) if (q === o) return true; return false; };
+    const name = (o) => (o.name ? `"${o.name}"` : isChar(o) ? 'the ' + (kindOf(o) ?? 'character') : 'the ' + (o.userData.prop ?? 'thing'));
+    const key = new Map(), ids = new Map(); for (const m of list) { const o = cast.find((c) => under(m, c)) ?? ownerOf(m); key.set(m, o); if (!ids.has(o)) ids.set(o, ids.size + 1); }
+    const back = [null, ...ids.keys()], r1s = (x) => r1(x) + ' s';
+    /* what everyone does, frame by frame, without drawing */
+    const movers = [...new Set([...cast, ...S.children.filter((o) => !skip(o) && !o.isLight && !o.isCamera && !o.isInstancedMesh && !o.items)])], size = new Map(), parts = new Map();
+    for (const o of movers) { const n = []; o.traverse((q) => { if (!q.isInstancedMesh && !q.isLight) n.push(q); }); parts.set(o, n); const b = new T.Box3().setFromObject(o).getSize(new T.Vector3()); size.set(o, Math.max(b.x, b.y, b.z) || 1); }
+    const look = (o) => { let s = ''; o.face?.traverse?.((q) => { if (q.isMesh) s += q.visible ? q.geometry.uuid.slice(0, 6) : '-'; }); return s; };
+    const again = new Map(cuts.map((c, i) => [Math.floor(Math.min(plan[i]?.at ?? c.from + c.seconds / 2, C.duration - 0.1) * fps), null]));   // moments looked at twice: on the way through, and after the end
+    const film = []; { const last = new Map(); for (let f = 0; f < Math.round(C.duration * fps); f++) { C.pose((f + 0.01) / fps); S.updateMatrixWorld(true); const now = new Map();
+      for (const o of movers) { let d = 0; for (const q of parts.get(o)) { const e = q.matrixWorld.elements, p = last.get(q), a = [e[12], e[13], e[14], e[0], e[1], e[2], e[4], e[5], e[6]]; if (p) d = Math.max(d, Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]) + 0.25 * Math.hypot(a[3] - p[3], a[4] - p[4], a[5] - p[5], a[6] - p[6], a[7] - p[7], a[8] - p[8])); last.set(q, a); }
+        now.set(o, { d: d / size.get(o), face: isChar(o) ? look(o) : '' }); } film.push(now); if (again.has(f)) again.set(f, new Map(last)); }
+      const told = new Set(); for (const [f, was] of again) { if (!was) continue; C.pose((C.duration * fps - 1) / fps); C.pose((f + 0.01) / fps); S.updateMatrixWorld(true);
+        for (const o of movers) { if (told.has(o)) continue; let d = 0; for (const q of parts.get(o)) { const e = q.matrixWorld.elements, p = was.get(q); if (p) d = Math.max(d, Math.hypot(e[12] - p[0], e[13] - p[1], e[14] - p[2])); } if (d > 0.05 * size.get(o)) { told.add(o); general.push(`${name(o)} is somewhere else at ${r1s(f / fps)} the second time the film plays: something is left over from a later moment. Place it on every tick, not only in some seconds, and move a thing before anyone looks at it or takes it`); } } } }
+    const span = (a, b) => { const out = []; for (let f = Math.max(1, Math.ceil(a * fps)); f <= Math.min(film.length - 1, Math.floor(b * fps)); f++) out.push(f); return out; };
+    const most = (o, a, b) => Math.max(0, ...span(a, b).map((f) => film[f].get(o)?.d ?? 0)), swaps = (o, a, b) => span(a, b).some((f) => film[f].get(o)?.face !== film[f - 1].get(o)?.face);
+    /* what the lens sees of the planned people at one moment */
+    const see = (objs) => {
+      S.updateMatrixWorld(true); C.camera.updateMatrixWorld(); const all = idPass(list, (m) => ids.get(key.get(m)), w, h), out = new Map();
+      for (const o of objs) {
+        const me = ids.get(o), alone = idPass(list, () => me, w, h, (m) => key.get(m) === o); let n = 0, vis = 0, y0 = h, y1 = -1, x0 = w, x1 = -1; const by = new Map();
+        for (let i = 0; i < all.length; i++) { if (alone[i] !== me) continue; n++; const y = (i / w) | 0, x = i % w; y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (all[i] === me) vis++; else if (all[i]) by.set(all[i], (by.get(all[i]) ?? 0) + 1); }
+        const top = [...by].sort((a, b) => b[1] - a[1])[0], at = isChar(o) ? o.head.getWorldPosition(new T.Vector3()) : new T.Box3().setFromObject(o).getCenter(new T.Vector3()), p = at.clone().project(C.camera);
+        let facing = null; if (isChar(o) && o.face?.isObject3D) { const fw = new T.Vector3(0, 0, 1).applyQuaternion(o.face.getWorldQuaternion(new T.Quaternion())), to = C.camera.position.clone().sub(at).normalize(); facing = fw.dot(to); }
+        out.set(o, { n, hidden: n ? 1 - vis / n : 0, by: top ? back[top[0]] : null, high: n ? (y1 - y0 + 1) / h : 0, x: p.x, y: p.y, behind: p.z > 1, facing });
+      }
+      return out;
+    };
+    const faults = (P, on, after) => {                                                        // everything wrong with the framing at the action, worst first
+      const out = [], who = arr(P.who), react = arr(P.react), eye = arr(P.eye);
+      for (const o of [...new Set([...who, ...eye, ...react])]) {
+        const s = on.get(o), small = eye.includes(o) && !who.includes(o) ? 0.035 : react.includes(o) && !who.includes(o) ? 0.1 : isChar(o) ? 0.2 : 0.08, inside = Math.abs(s.x) < 0.97 && Math.abs(s.y) < 0.97 && !s.behind;
+        if (!s.n || !inside) { out.push([3, `${name(o)} is out of frame at the action`]); continue; }
+        if (s.hidden >= 0.35) out.push([2 + s.hidden, `${name(o)} is ${Math.round(s.hidden * 100)}% hidden at the action${s.by ? ', by ' + name(s.by) : ''}`]);
+        if (s.high < small) out.push([1 + (small - s.high) / small, `${name(o)} is small: ${Math.round(s.high * 100)}% of the frame's height at the action. Go closer`]);
+        const f = react.includes(o) && !who.includes(o) ? after.get(o)?.facing : s.facing; if (f != null && f < -0.2) out.push([1.8, `${name(o)} has their back to us ${react.includes(o) && !who.includes(o) ? 'when they react' : 'at the action'}`]);
+        if (tall && isChar(o) && (s.y > 0.8 || s.y < -0.62)) out.push([1, `${name(o)}'s face sits where the app puts its ${s.y > 0 ? 'bar' : 'caption'}: move it to the middle of the tall frame`]);
+      }
+      return out.sort((a, b) => b[0] - a[0]);
+    };
+    C.use('film');
+    if (plan.length !== cuts.length) general.push(`the plan has ${plan.length} ${plan.length === 1 ? 'entry' : 'entries'} and the film ${cuts.length} cuts: one entry a cut, null where nobody acts`);
+    for (const [i, cut] of cuts.entries()) {
+      const P = plan[i], end = cut.from + cut.seconds; if (!P) continue;
+      const who = arr(P.who), react = arr(P.react), eye = arr(P.eye), at = P.at ?? cut.from + cut.seconds / 2, fix = [], tries = [], all = [...new Set([...who, ...eye, ...react])];
+      const row = { cut: i + 1, shot: cut.shot, does: `${who.map(name).join(' and ')} ${P.does ?? 'acts'}`, react: react.map(name).join(' and '), eye: eye.map(name).join(' and '), why: P.why ?? '', at, from: cut.from, to: end, fix, tries }; rows.push(row);
+      if (!who.length) { fix.push('the plan does not say who acts'); continue; }
+      if (at < cut.from || at >= end) { fix.push(`the action is planned for ${r1s(at)}, but this cut runs from ${r1(cut.from)} to ${r1s(end)}`); continue; }
+      const tOn = Math.min(end - 0.05, at + 0.04), tAfter = Math.min(end - 0.05, at + 0.8);
+      C.seek(tAfter); const after = see(react); C.seek(tOn); const on = see(all), bad = faults(P, on, after); bad.forEach((b) => fix.push(b[1]));
+      // the acting
+      const acts = Math.max(...who.map((o) => most(o, at - 0.65, at + 0.2))), faceOnly = who.some((o) => swaps(o, at - 0.4, at + 0.25)); if (acts < 0.012 && !faceOnly) fix.push(`nothing happens at ${r1s(at)}: ${who.map(name).join(' and ')} ${who.length > 1 ? 'are' : 'is'} still from ${r1(Math.max(0, at - 0.65))} to ${r1s(at + 0.2)}`);
+      if (at - cut.from < 0.4 && i) fix.push(`the action comes ${r1s(at - cut.from)} into the cut: nobody has found ${name(who[0])} yet. Start the cut sooner, or land it later`);
+      if (end - at < 0.6) fix.push(`the cut ends ${r1s(end - at)} after the action: hold it to ${r1s(at + 0.9)}, or land it sooner`);
+      for (const o of react) { if (who.includes(o)) continue; const does = (a, b) => most(o, a, b) > 0.012 || swaps(o, a, b); if (!does(at - 0.1, Math.min(end, at + 1.3))) fix.push(`${name(o)} does not react: no move and no change of face before ${r1s(Math.min(end, at + 1.3))}${does(at - 1, at - 0.1) ? '. They moved before the action, not after it' : ''}`); }
+      // who else pulls the eye
+      const reach = (o) => most(o, at - 0.35, at + 0.35) * size.get(o) / C.camera.position.distanceTo(new T.Box3().setFromObject(o).getCenter(new T.Vector3())), mine = Math.max(...who.map(reach), ...eye.map(reach)), box = new T.Box3(); who.forEach((o) => box.union(new T.Box3().setFromObject(o)));
+      let loud = null, l = mine * 1.8 + 0.004; for (const o of movers) { if (all.includes(o) || !shown(o) || cast.some((c) => c !== o && under(c, o))) continue; const b = new T.Box3().setFromObject(o); if (b.isEmpty() || box.intersectsBox(b)) continue; const p = b.getCenter(new T.Vector3()).project(C.camera); if (Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.95 || p.z > 1) continue; const k = reach(o); if (k > l) { l = k; loud = o; } }
+      if (loud) fix.push(`${say(loud)} moves more than ${name(who[0])} at the action. Hold it still from ${r1(at - 0.5)} to ${r1s(at + 0.5)}`);
+      // a better camera
+      if (bad.length) {
+        const cost = (m, a) => faults(P, m, a).reduce((s, b) => s + b[0], 0) + [...m.values()].reduce((s, q) => s + (q.facing == null ? 0 : Math.max(0, 0.35 - q.facing) * 0.8) + q.hidden * 0.6, 0), now = cost(on, after), keep = C.framed?.length ?? 0; let best = null;
+        for (const el of [6, 16]) for (let az = -165; az <= 180; az += 30) {
+          C.pose(tOn); const o = { from: az, height: el, fill: 0.72 }, spec = cams.frame(C, all, { ...o, clear: false }); C.shot('__try', spec); C.use('__try'); C.seek(tOn);
+          const m = see(all); C.seek(tAfter); const c = cost(m, see(react)) + el * 0.004; if (!best || c < best.c) best = { c, o, m };
+        }
+        delete C.shots.__try; if (C.framed) C.framed.length = keep; C.use('film');
+        if (best && best.c < now - 0.25) { const left = faults(P, best.m, after).filter((b) => b[0] >= 1); tries.push(`frame(stage, [${all.map((o) => o.name || 'it').join(', ')}], { from: ${best.o.from}, height: ${best.o.height}, fill: ${best.o.fill}, when: ${r1(at)} })${left.length ? ': better, still ' + left[0][1] : ': everyone in it is seen'}`); }
+        else tries.push('no camera angle fixes this: move the people. Turn them three-quarters to the lens, or stand them further apart');
+      }
+    }
+    // from cut to cut
+    let prev = null; for (const [i, cut] of cuts.entries()) {
+      const row = rows.find((r) => r.cut === i + 1), eyes = (t) => { C.seek(t); C.camera.updateMatrixWorld(); const d = C.camera.getWorldDirection(new T.Vector3()), at = new Map(); for (const o of cast.filter(isChar)) { const p = o.head.getWorldPosition(new T.Vector3()).project(C.camera); if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) at.set(o, p.x); } return { d, far: C.camera.position.distanceTo(C.focusAt ?? new T.Vector3()), f: (C.focusAt ?? new T.Vector3()).clone(), at }; };
+      const a = eyes(cut.from + first);
+      if (prev) { const turn = Math.acos(Math.min(1, a.d.dot(prev.d))) * 180 / Math.PI, k = a.far / prev.far, to = row?.fix ?? general;
+        if (turn < 25 && k > 0.77 && k < 1.3 && a.f.distanceTo(prev.f) < prev.far * 0.15) to.push(`it looks like the cut before it (${Math.round(turn)} degrees round, nearly the same distance): a jump, not a cut. Go much closer, or 40 degrees round`);
+        for (const [o, x] of a.at) { const b = prev.at.get(o); if (b != null && x * b < 0 && Math.abs(x) > 0.25 && Math.abs(b) > 0.25) to.push(`${name(o)} jumps from the ${b < 0 ? 'left' : 'right'} of the frame to the ${x < 0 ? 'left' : 'right'}: keep the camera on the same side of them`); } }
+      prev = eyes(cut.from + cut.seconds - 0.05);
+    }
+    if (cuts.length) { C.seek(0.3); if (Math.max(0, ...movers.filter((o) => shown(o)).map((o) => { const p = new T.Box3().setFromObject(o).getCenter(new T.Vector3()).project(C.camera); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1 ? most(o, 0, 0.6) : 0; })) < 0.012) general.push('nothing moves in the first half second. That is when people decide to keep watching: start with something already happening'); }
+    // the picture: before, on and after
+    const seen = rows.filter((r) => r.at >= r.from && r.at < r.to), gap = 6, cw = Math.floor(Math.min((tall ? 900 : 1560) / 3, (3000 / Math.max(1, seen.length)) * W / H)), ch = Math.round(cw * H / W), bar = 30, cv = document.createElement('canvas'); cv.width = 3 * (cw + gap) + gap; cv.height = Math.max(1, seen.length) * (ch + bar + gap) + gap;
+    const g = cv.getContext('2d'); g.fillStyle = '#2a2230'; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = 'high'; g.textBaseline = 'middle'; C.use('film');
+    seen.forEach((r, k) => { const y = gap + k * (ch + bar + gap); g.font = 'bold 16px system-ui, sans-serif'; g.fillStyle = '#fff0dc'; const s = `${r.cut}  ${r.does.replaceAll('"', '')}, ${r1(r.at)} s${r.react ? '.  ' + r.react.replaceAll('"', '') + ' reacts' : ''}`; g.fillText(s, gap + 4, y + bar / 2, cv.width - gap * 3);
+      [Math.max(r.from + first, r.at - 0.7), Math.min(r.to - 0.05, r.at + 0.04), Math.min(r.to - 0.05, r.at + 0.8)].forEach((t, c) => { C.seek(t); g.drawImage(R.domElement, gap + c * (cw + gap), y + bar, cw, ch); }); });
+    let q = 0.85, d = cv.toDataURL('image/jpeg', q); while (d.length * 0.75 > 500000 && q > 0.45) d = cv.toDataURL('image/jpeg', q -= 0.08);
+    C.seek(t0); return { d, rows, general, w: cv.width, h: cv.height };
+  }
+
+  window.__audit = { blocked, build, away, turn, direct };
   return true;
 })()

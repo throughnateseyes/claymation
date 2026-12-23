@@ -1,6 +1,6 @@
 # Gallery: what finished looks like
 
-Six scenes agents built with this skill, each with what was asked, the choices that made it work and what it still
+Seven scenes agents built with this skill, each with what was asked, the choices that made it work and what it still
 lacks. Every picture is a real render from the kit, not concept art. They are in `<this skill>/assets/gallery/`.
 
 How to use this file:
@@ -123,6 +123,22 @@ the star. LIFE twinkling lights, falling snow, thrown snowballs, a rolled ball; 
 - The kids act pose to pose, with holds, so the film reads as stop-motion (see `references/props.md`, Acting).
 
 **Still lacks:** the snow drifts in front are big, plain shapes. Footprints or a dropped glove would tell more story.
+
+## Snow day, two people and a mug
+
+![A clay child and grandmother hugging in the snow outside a cottage, a dog watching, footprints leading up to them](../assets/gallery/snow-day.jpg)
+
+**Asked:** a kid handing their grandma a mug, to show two people acting together. Vertical and wide, silent. The whole scene is `assets/examples/snow-day.js`.
+
+**Spec:** STORY someone cold wants something warm, but it is on the far side of the snow, so a kid carries it there. Five cuts: walk, give, sip, bun, hug.
+
+**Why it works:**
+- One job a cut, written down first with `stage.plan` and checked with `direct`, which found a back turned to the lens, a mug hidden by an arm and a bun left floating.
+- The mug is the only green near them, so the eye goes with it from hand to hand.
+- The footprints tell where the kid came from in every shot, even the last.
+- The dog wants the bun and does not get it. A third person watching makes a scene out of two.
+
+**Still lacks:** it is mostly snow and sky at the edges of the wide shots, and the kid's face is small in the first one.
 
 ## The props
 
