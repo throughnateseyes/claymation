@@ -10,7 +10,7 @@
 //   const m = stage.add(mumu({ pose: 'stand' }));                 // m.name is 'Mumu'. Only the scene's business goes here: pose, path, umbrella, a coat for the weather
 import { person, withPalette, PALETTE } from './clay-props.js';
 
-const LOOK = ['skin', 'hair', 'style', 'size', 'glasses', 'brows', 'gait', 'habits', 'seed'];   // what makes them who they are: a scene that changes one gets a warning
+const LOOK = ['skin', 'hair', 'style', 'size', 'glasses', 'brows', 'gait', 'habits', 'voice', 'seed'];   // what makes them who they are: a scene that changes one gets a warning
 // character(name, look, extra): look is person()'s options. extra(p, given): add what is sculpted by hand, or make the whole body yourself: character(name, (given) => group).
 export function character(name, look = {}, extra) {
   const own = typeof look === 'function', colours = own ? {} : look.palette ?? {}, { palette, ...base } = own ? {} : look;

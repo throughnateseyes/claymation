@@ -3,6 +3,7 @@
 // page loops that buffer in step with the stage and record() muxes the same samples, so both hear exactly the same thing.
 // Everything inside the film repeats with the film's length, so the loop has no seam: noise loops on itself, wobbles and
 // events are laid out around a circle, and the render starts PRE seconds early so filters, echoes and notes are ringing.
+import { speak } from './clay-voice.js';
 const SR = 48000, PRE = 6, CEIL = 0.84;                                  // CEIL: peaks stay under -1.5 dBFS, so AAC cannot push them past -1
 
 function rng(seed) {
@@ -282,8 +283,8 @@ function compose(A, mood, o, out) {
 /* ---------- the sound of one stage ---------- */
 // soundFor(stage, reel, cam) is made on first use of stage.sound. reel() and cam() read the stage's film and camera.
 export function soundFor(stage, reel = () => [], cam = () => ({})) {
-  const amb = [], cues = [], shots = {}, listen = [];
-  const mix = { music: 1, ambience: 1, cues: 1 };                                        // Edit mode's levels, over the scene's own
+  const amb = [], cues = [], voices = [], shots = {}, listen = [];
+  const mix = { music: 1, ambience: 1, cues: 1, voices: 1 };                                        // Edit mode's levels, over the scene's own
   let music = null, version = 0, cache = null, live = null, muted = false;
   const hold = typeof location !== 'undefined' && new URLSearchParams(location.search).has('hold');
   const touch = () => { version++; if (!hold && typeof addEventListener !== 'undefined' && !api.armed) { api.armed = true; addEventListener('click', start); addEventListener('keydown', start); } return api; };
@@ -317,10 +318,17 @@ export function soundFor(stage, reel = () => [], cam = () => ({})) {
       if (a.from > 0 || a.to < L) { g.gain.value = 0; A.at(a.from, (t) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a.level * 0.5, t + a.fade); }); A.at(a.to - a.fade, (t) => { g.gain.setValueAtTime(a.level * 0.5, t); g.gain.linearRampToValueAtTime(0, t + a.fade); }); }
       AMBIENCES[a.name](A, a, g);
     }
-    if (music) { const g = A.g(music.level * mix.music * 0.45); g.connect(master); g.connect(A.g(0.5)).connect(verb); compose(A, music.mood, music, g); }
+    // while somebody speaks, the band steps back
+    const under = A.g(1), said = voices.map((q) => [q.at, q.at + q.seconds]).sort((a, b) => a[0] - b[0]).reduce((l, s) => { const p = l[l.length - 1]; if (p && s[0] < p[1] + 0.5) p[1] = Math.max(p[1], s[1]); else l.push(s); return l; }, []);
+    under.connect(master); if (mix.voices > 0) for (const [a, b] of said) { A.at(a - 0.15, (t) => { under.gain.setValueAtTime(1, t); under.gain.linearRampToValueAtTime(0.5, t + 0.15); }); A.at(b, (t) => { under.gain.setValueAtTime(0.5, t); under.gain.linearRampToValueAtTime(1, t + 0.35); }); }
+    if (music) { const g = A.g(music.level * mix.music * 0.45); g.connect(under); g.connect(A.g(0.5)).connect(verb); compose(A, music.mood, music, g); }
     for (const q of cues) for (let at = q.at; at < (q.every ? L : q.at + 1e-9); at += q.every || 1) A.at(at, (t) => {
       const g = A.g(q.level * mix.cues * 0.7); A.chain(g, A.pan(q.pan), scene); g.connect(A.g(0.25)).connect(verb); CUES[q.name](A, t, q.pitch, g);
     });
+    for (const q of voices) {
+      const d = q.samples ??= speak(q.sound, q.v, SR), b = c.createBuffer(1, d.length, SR); b.copyToChannel(d, 0);
+      A.at(q.at, (t) => { const s = c.createBufferSource(), g = A.g(q.level * mix.voices * 1.15); s.buffer = b; A.chain(s, g, A.pan(q.pan), master); g.connect(A.g(0.16)).connect(verb); s.start(t); });
+    }
     const out = await c.startRendering(), N = Math.round(L * SR), buf = new AudioBuffer({ numberOfChannels: 2, length: N, sampleRate: SR }), s0 = Math.round(PRE * SR);
     let peak = 0; for (let ch = 0; ch < 2; ch++) { const d = out.getChannelData(ch).subarray(s0, s0 + N); for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(d[i])); }
     const gain = peak > CEIL ? CEIL / peak : 1;                                              // never louder, only safer
@@ -361,11 +369,13 @@ export function soundFor(stage, reel = () => [], cam = () => ({})) {
     cue(at, name, o = {}) { need(CUES, name, 'cue'); cues.push({ at, name, level: 1, pitch: 1, pan: 0, every: 0, ...o }); return touch(); },
     // music(mood, { level 0.5, bpm, key, scale, lead, seed }): a looping tune; false switches it off
     music(mood, o = {}) { if (mood) need(MUSIC, mood, 'music mood'); music = mood ? { mood, level: 0.5, ...o } : null; return touch(); },
+    // voice(line): one line of stage.say(), which lays it out and calls this
+    voice(q) { voices.push(q); return touch(); },
     // shot(name, level): ambience and cues play at this level while that shot is on screen
     shot(name, level) { shots[name] = level; return touch(); },
     // mix({ music, ambience, cues }): turn each up or down over the scene's own levels (1 as written, 0 off). Returns them, and what the scene has
-    mix(o) { if (o) { for (const k in mix) if (Number.isFinite(o[k])) mix[k] = Math.max(0, o[k]); version++; } return { ...mix, has: { music: !!music, ambience: amb.length > 0, cues: cues.length > 0 } }; },
-    get active() { return amb.length > 0 || cues.length > 0 || !!music; },
+    mix(o) { if (o) { for (const k in mix) if (Number.isFinite(o[k])) mix[k] = Math.max(0, o[k]); version++; } return { ...mix, has: { music: !!music, ambience: amb.length > 0, cues: cues.length > 0, voices: voices.length > 0 } }; },
+    get active() { return amb.length > 0 || cues.length > 0 || voices.length > 0 || !!music; },
     get playing() { return !!live && !muted; },
     get muted() { return muted; },
     // where the live sound is in the film, in seconds (null when nothing is playing): it should follow stage.t

@@ -23,6 +23,8 @@
 //                                black, pure white or grey clay, and (when the spec has a PALETTE line) clay far from that palette
 //         turnaround[=NAME,...]  ONE JPEG: each hand-made piece alone from the front, side, back and other side, then standing beside
 //                                the kit's own person and dog, with their heights. Default: everything named or with a face of your own
+//         hands                  ONE JPEG: a close-up of every hold in the film (who has what in their hands), from the camera's side and from above,
+//                                and how far each palm is from the clay. check, sheet and direct measure it too
 //         direct                 each cut of the film against stage.plan([...]): ONE JPEG of every action (before, on it, after), a verdict for each
 //                                cut and a better camera where one is needed, plus director.md for a second director. See references/directing.md
 //         review                 a second opinion: the opening frame and a sheet with no labels about the brief, plus review.md,
@@ -39,7 +41,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { launch, ready, size, project } from './chrome.mjs';
 
-const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb', 'turnaround', 'review', 'direct'];
+const JOBS = ['still', 'clip', 'cuts', 'gif', 'motion', 'shots', 'moods', 'apart', 'sheet', 'storyboard', 'check', 'compare', 'glb', 'turnaround', 'review', 'direct', 'hands'];
 const FLAGS = new Set(['json', 'silent']);                                                                    // flags that take no value
 const args = process.argv.slice(2), opt = { size: '1080p' }, jobs = [];
 { const k = args.indexOf('--bounce'); if (k >= 0) opt.bounce = args.splice(k, 2)[1]; }
@@ -196,12 +198,17 @@ try {
     await run(home);
     if (deep.blocked.length) r.notes.push({ frame: film ? 'the film' : 'the shots', notes: deep.blocked });
     if (deep.build.length) r.notes.push({ frame: 'the set', notes: deep.build });
+    const said = await run(`(() => { const L = [...__clay.lines].sort((a, b) => a.at - b.at), D = __clay.duration, who = (q) => q.who?.name || 'somebody', s = (x) => x.toFixed(1) + ' s', out = [];
+      L.forEach((q, i) => { const end = q.at + q.seconds; if (end > D + 0.01) out.push(who(q) + ' is still talking when the film ends: "' + q.line + '" runs to ' + s(end) + ' of ' + s(D)); for (const p of L.slice(i + 1)) if (p.at < end - 0.15) out.push(who(q) + ' and ' + who(p) + ' talk at once from ' + s(p.at) + ' to ' + s(Math.min(end, p.at + p.seconds)) + ': fine for a joke, a muddle otherwise'); });
+      return out; })()`);
+    if (said.length) r.notes.push({ frame: 'the talking', notes: said });
+    const held = await run('__audit.hands()'); await run(home); if (held.notes.length) r.notes.push({ frame: 'the hands', notes: held.notes });
     report.deepMs = Date.now() - t0;
     report.notes = r.notes;
     const same = new Map();                                                                  // the same note on several frames prints once, with every frame it is on
     for (const x of r.notes) for (const n of x.notes) { const k = n.replace(/\d+%/g, '').replace(/saturation [\d.]+/, 'saturation'); if (!same.has(k)) same.set(k, { n, frames: [] }); same.get(k).frames.push(x.frame.replace(/\s+/g, ' ')); }
     for (const { n, frames } of same.values()) console.log('note', frames.length > 3 ? frames.slice(0, 3).join(', ') + ` and ${frames.length - 3} more` : frames.join(', '), '·', n);
-    if (!r.notes.length) console.log('note', 'nothing to flag: no heads cut or faces turned away, no washed-out frames, no subject hidden in any cut, nothing floating, sunk, too thin or off-colour');
+    if (!r.notes.length) console.log('note', 'nothing to flag: no heads cut or faces turned away, no washed-out frames, no subject hidden in any cut, every hand on what it holds, nothing floating, sunk, too thin or off-colour');
     if (!draw) { report.check = r.nums; r.nums.forEach((m) => console.log('check', JSON.stringify(m))); return; }
     const f = file ?? (outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}${cuts ? 'storyboard' : 'sheet'}-${opt.size}.jpg`)), b = Buffer.from(r.d.split(',')[1], 'base64');
     fs.writeFileSync(f, b); console.log('saved', f, `${L.w}x${L.h}`, Math.round(b.length / 1024) + ' KB', F.length + ' frames, quality ' + r.q.toFixed(2));
@@ -335,6 +342,14 @@ try {
     fs.writeFileSync(f, await pull('__glb')); report.glb = await run('__glbStats');
     console.log('saved', f, (n / 1e6).toFixed(2) + ' MB', JSON.stringify(report.glb));
   };
+  /* hands: a close-up of everything anyone holds */
+  const hands = async () => {
+    const r = await run('__audit.hands({ draw: true })'); await run(home); report.hands = { holds: r.rows, notes: r.notes };
+    if (!r.rows.length) { console.log('hands', 'nobody holds or touches anything (person.reach on a thing, take, pass, carry, hug)'); return; }
+    for (const x of r.rows) console.log('hands', x.ok ? 'on  ' : 'FIX ', `${x.who}: ${x.thing}, ${x.from} to ${x.to} s`); for (const n of r.notes) console.log('note', n);
+    const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}hands.jpg`); fs.writeFileSync(f, Buffer.from(r.d.split(',')[1], 'base64')); console.log('saved', f, r.more ? `(${r.more} more holds not drawn)` : '');
+  };
+
   /* turnaround: each hand-made piece from four sides, then beside the kit's person and dog */
   const turnaround = async (names) => {
     const r = await run(`__audit.turn(${JSON.stringify(names)}, ${W}, ${H}, ${Number(opt.t ?? 2)})`);
@@ -358,7 +373,7 @@ try {
   };
   /* direct: hold the film to its plan */
   const direct = async () => {
-    const r = await run(`__audit.direct(${W}, ${H})`); await run(home);
+    const r = await run(`__audit.direct(${W}, ${H})`); r.general.push(...(await run('__audit.hands()')).notes); await run(home);
     const f = outFile && /\.jpe?g$/i.test(outFile) ? outFile : path.join(out, `${tag}director-${opt.size}.jpg`), sec = (x) => Math.round(x * 10) / 10;
     fs.writeFileSync(f, Buffer.from(r.d.split(',')[1], 'base64')); console.log('saved', f, `${r.w}x${r.h}`);
     const wide = Math.max(...r.rows.map((x) => `cut ${x.cut} ${x.shot}`.length), 8); let left = 0;
@@ -390,6 +405,12 @@ try {
       const f = cut ? path.join(out, `${tag}${cut.file}-${opt.size}.mp4`) : outFile && /\.mp4$/i.test(outFile) ? outFile : path.join(out, `${tag}clip-${opt.size}.mp4`);
       fs.writeFileSync(f, await pull('__mp4'));
       console.log('saved', f, (n / 1e6).toFixed(1) + ' MB in', Math.round((Date.now() - t0) / 1000) + ' s');
+      // what they are saying, for whoever wants subtitles: *noises* in brackets
+      const lines = await run(`__clay.lines.map((q) => ({ at: q.at - ${from}, to: q.at + q.seconds - ${from}, line: q.line })).filter((q) => q.to > 0 && q.at < ${sec ?? 'Math.min(1e9, __clay.duration)'})`);
+      if (lines.length) {
+        const c = (x) => { const m = Math.round(Math.max(0, x) * 1000), d = (v, k = 2) => String(v).padStart(k, '0'); return `${d(Math.floor(m / 3600000))}:${d(Math.floor(m / 60000) % 60)}:${d(Math.floor(m / 1000) % 60)},${d(m % 1000, 3)}`; }, g = f.replace(/\.mp4$/i, '') + '.srt';
+        fs.writeFileSync(g, lines.sort((a, b) => a.at - b.at).map((q, i) => `${i + 1}\n${c(q.at)} --> ${c(q.to + 0.2)}\n${q.line.replace(/\*(\w+)\*/g, '($1)').trim()}\n`).join('\n')); console.log('saved', g);
+      }
     } else if (kind === 'gif') {                                                                           // a looping GIF, for a README or a message
       const [sec, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number), t0 = Date.now();
       const ask = `{ ${sec ? `seconds: ${sec}, ` : ''}from: ${from}, width: ${+(opt.width ?? 480)}, dither: ${+(opt.dither ?? 1)} }`;
@@ -403,6 +424,7 @@ try {
     else if (kind === 'motion') { const [sec = 1, from = 0] = (v ?? '').split(',').filter(Boolean).map(Number); await motion(sec, from); }
     else if (kind === 'compare') await compare(v);
     else if (kind === 'glb') await glb(Number(v ?? 0));
+    else if (kind === 'hands') await hands();
     else if (kind === 'turnaround') await turnaround((v ?? '').split(',').filter(Boolean));
     else if (kind === 'review') await review();
     else if (kind === 'direct') await direct();

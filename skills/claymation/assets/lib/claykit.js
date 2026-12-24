@@ -13,6 +13,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { soundFor } from './clay-sound.js';
+import { say, nods, listens } from './clay-acting.js';
+import { swing } from './clay-swing.js';
 import { batcher } from './clay-batch.js';
 
 export { THREE };
@@ -840,13 +842,22 @@ const LIDS = { half: { cover: 0.02 }, cross: { cover: -0.12, slope: 0.44 }, worr
 const FEELINGS = {
   surprised: { brows: 'up', eyes: 'wide', mouth: 'round' }, worried: { brows: 'worried', lids: 'worried', mouth: 'wavy' }, cross: { brows: 'cross', lids: 'cross', mouth: 'gritted' },
   sleepy: { brows: 'flat', lids: 'half', mouth: 'small' }, delighted: { brows: 'up', eyes: 'happy', mouth: 'laugh' }, sly: { brows: 'sly', lids: 'half', mouth: 'smirk' },
+  sad: { brows: 'worried', lids: 'worried', mouth: 'pout', cheeks: 'low' }, hopeful: { brows: 'worried', eyes: 'shiny', mouth: 'smile', cheeks: 'up' }, awe: { brows: 'up', eyes: 'shiny', mouth: 'wide' }, proud: { brows: 'up', lids: 'shut', mouth: 'grin' },
+  shy: { brows: 'worried', eyes: 'bead', mouth: 'smile', cheeks: 'flush' }, love: { brows: 'worried', eyes: 'happy', mouth: 'smile', cheeks: 'flush' }, content: { brows: 'rest', eyes: 'happy', mouth: 'smile', cheeks: 'up' },
+  determined: { brows: 'cross', eyes: 'bead', mouth: 'closed', cheeks: 'puff' }, yuck: { brows: 'worried', eyes: 'squeezed', mouth: 'tongue' },
 };
-export const EXPRESSIONS = { mouths: ['smile', 'sad', 'flat', 'o', ...Object.keys(MOUTHS)], brows: Object.keys(BROWS), lids: Object.keys(LIDS), feelings: Object.keys(FEELINGS) };
+// Cheeks: where the blush sits, and the lump of skin a smile pushes up under it. [x, y, z] and [rx, ry, rz], in face units from the middle; flesh: null for blush alone.
+const CHEEKS = { rest: { at: [0.2, -0.2, -0.05], r: [0.13, 0.075, 0.05] }, up: { at: [0.15, -0.155, -0.035], r: [0.125, 0.078, 0.045], flesh: [0.17, 0.11, 0.08] }, flush: { at: [0.16, -0.165, -0.045], r: [0.165, 0.095, 0.05], flesh: [0.17, 0.105, 0.07], deep: true },
+  puff: { at: [0.13, -0.225, -0.025], r: [0.12, 0.08, 0.045], flesh: [0.19, 0.135, 0.085] }, low: { at: [0.2, -0.235, -0.052], r: [0.12, 0.06, 0.045] } };
+const LIFTS = { grin: 'up', laugh: 'up' };                                              // the mouths that push the cheeks up
+export const EXPRESSIONS = { mouths: ['smile', 'sad', 'flat', 'o', ...Object.keys(MOUTHS)], brows: Object.keys(BROWS), lids: Object.keys(LIDS), feelings: Object.keys(FEELINGS), cheeks: Object.keys(CHEEKS), eyes: ['bead', 'wide', 'happy', 'shiny', 'squeezed'] };
 const placed = (g, at, k) => {                                                          // a copy of a finished sculpt, boil poses included
   const c = g.clone(), m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion(), new THREE.Vector3(...k)), n = new THREE.Matrix3().getNormalMatrix(m);
   c.applyMatrix4(m); c.morphAttributes.position.forEach((a) => a.applyMatrix4(m)); c.morphAttributes.normal.forEach((a) => a.applyNormalMatrix(n)); return c;
 };
 const warned = new Set(), OLD = { smile: 1, sad: 1, flat: 1, o: 1 }, EVERY = { ...OLD, ...MOUTHS };
+// blinks(t, seed): 0 open, 1 half way, 2 shut. Never on a beat: one every two to five seconds, now and then two together.
+const blinks = (t, seed) => { const S = 3.3, i = Math.floor(t / S), h = (n) => { const x = Math.sin((i + n) * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); }, u = t - i * S - 0.3 - h(0) * 2, one = (v) => (v >= 0 && v < 0.25 ? (v >= 1 / 12 && v < 1 / 6 ? 2 : 1) : 0); return one(u) || (h(0.5) < 0.22 ? one(u - 0.34) : 0); };
 let faces = 0;                                                                        // each face blinks in its own time
 // head: [rx, ry, rz, x, y, z], the ball the face sits on, seen from the face and in the same units as size: brows and mouths are pressed onto it.
 // mouthAt: { y, size, on }: where the lips meet (face units), how big, and another ball to press it onto (a muzzle). false: only the first four mouths (a beak).
@@ -861,11 +872,17 @@ export function face({ size = 1, gap = 0.3, cheeks = '#ff9eb1', sleepy = false, 
   const press = (lumps, b, k = 1, dy = 0, o = {}) => { const f = ball(b); return mold(lumps.map((p) => { const q = lumpGeo(p), P = q.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) * k, y = P.getY(i) * k + dy; P.setXYZ(i, x, y, P.getZ(i) * k + f(x, y)); } return { geo: q, color: p.color }; }), { welds: false, wobble: 0.005, grain: 9, boil: 0.45, seed: 4, ...o }); };
   const mesh = (geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = !!shadow; g.add(m); return m; };
   const EYES = { bead: () => pair('eyes', gap, 0, 0, [0.1, 0.11, 0.08]), wide: () => pair('eyesW', gap, 0.012, 0, [0.128, 0.146, 0.09]),
-    happy: () => piece('eyesH|' + gap, () => mold([-1, 1].map((s) => ({ roll: [[[-0.115, -0.05], [-0.07, 0.028], [0, 0.058], [0.07, 0.028], [0.115, -0.05]].map(([x, y]) => [x + gap * s, y, 0.035 - x * x * 2]), 0.032], color: '#ffffff', detail: 0.8 })), { welds: false, wobble: 0.005, grain: 9, boil: 0.4, seed: 5 })) };
+    happy: () => piece('eyesH|' + gap, () => mold([-1, 1].map((s) => ({ roll: [[[-0.115, -0.05], [-0.07, 0.028], [0, 0.058], [0.07, 0.028], [0.115, -0.05]].map(([x, y]) => [x + gap * s, y, 0.035 - x * x * 2]), 0.032], color: '#ffffff', detail: 0.8 })), { welds: false, wobble: 0.005, grain: 9, boil: 0.4, seed: 5 })),
+    shiny: () => pair('eyesS', gap, 0.008, 0, [0.138, 0.152, 0.092]),
+    squeezed: () => piece('eyesQ|' + gap, () => mold([-1, 1].map((s) => ({ roll: [[[0.1, 0.085], [0.0, 0.045], [-0.085, 0.0], [0.0, -0.045], [0.1, -0.085]].map(([x, y]) => [(gap + x) * s, y, 0.045 - x * x * 2]), 0.03], color: '#ffffff', detail: 0.8 })), { welds: false, wobble: 0.005, grain: 9, boil: 0.4, seed: 5 })) };
   const eyes = mesh(EYES.bead(), ink), glint = mesh(pair('glint', gap, 0.04, 0.066, [0.028, 0.028, 0.02]), white);
   const glints = { bead: glint.geometry, wide: pair('glintW', gap, 0.062, 0.076, [0.04, 0.04, 0.022]) };
-  if (cheeks) mesh(pair('cheek', gap + 0.2, -0.2, -0.05, [0.13, 0.075, 0.05]), clay(cheeks));
+  glints.shiny = piece('glintS|' + gap, () => mergeGeometries([-1, 1].flatMap((s) => [placed(bead, [gap * s - 0.035, 0.062, 0.068], [0.05, 0.05, 0.026]), placed(bead, [gap * s + 0.045, -0.05, 0.074], [0.026, 0.026, 0.018])])));
   const arch = piece('smile', () => sculpt(new THREE.TorusGeometry(0.09, 0.026, 6, 14, Math.PI), { seed: 4 })), lip = clay(LIP), hollow = clay('#5a2c40', { bump: 0.004 }), soft = clay('#ffffff', { vc: true, rough: 0.5, coat: 0.12, bump: 0.008 });
+  const cheekM = cheeks ? mesh(arch, clay('#ffffff', { vc: true }), true) : null, cheekGeo = (name) => piece(`cheek|${name}|${gap}|${cheeks}|${skin}`, () => {
+    const { at: [x, y, z], r, flesh, deep } = CHEEKS[name];
+    return mold([-1, 1].flatMap((s) => [...(flesh && skin ? [{ ball: flesh, at: [(gap + x - 0.02) * s, y - 0.01, z - 0.045], color: skin }] : []), { ball: r, at: [(gap + x) * s, y, z + (flesh && skin ? 0.0 : 0)], rot: [0, 0.35 * s, 0], color: deep ? '#e87f7a' : cheeks }]), { welds: false, wobble: 0.004, grain: 9, boil: 0.45, seed: 9 });
+  });
   const mouth = mesh(arch, lip), browM = mesh(arch, clay(brow), true), lidM = mesh(arch, clay(skin ?? '#ffffff', { vc: true, bump: 0.012 }), true); browM.visible = lidM.visible = false;
   const lidGeo = (name) => piece(`lid|${name}|${gap}`, () => {
     const { cover = 0, slope = 0 } = LIDS[name], shut = name === 'shut', R = [0.12, 0.132, 0.1], lash = { color: '#4a3038', detail: 0.6 };
@@ -886,21 +903,23 @@ export function face({ size = 1, gap = 0.3, cheeks = '#ff9eb1', sleepy = false, 
     if (o) mouth.scale.set(0.1, 0.13, 0.05); else mouth.scale.set(1, name === 'flat' ? 0.15 : 1, 1);
   };
   const known = (kind, set, name) => { if (name == null || name in set) return name; if (!warned.has(name)) { warned.add(name); console.warn(`claykit: no ${kind} called "${name}". There are: ${Object.keys(set).join(', ')}`); } return null; };
-  const ph = (faces++ * 1.27) % 3.4; let want = {}, lid = 1, blink = false;
+  const ph = (faces++ * 1.27) % 3.4; let want = {}, lid = 1, blink = 0, now = 0;
   // Both tick and act redraw the whole face from what was asked and the time, so an expression shows in its own frame, not the next.
   const show = () => {
-    const f = FEELINGS[want.feel] ?? {}, acted = !!(want.feel || want.lids || want.brows || want.eyes), open = want.open ?? (blink ? 0.1 : null);
+    const said = g.speaks?.(now), felt = want.feel ?? (want.brows || want.lids || want.eyes ? null : said?.feel), f = FEELINGS[felt] ?? {}, acted = !!(felt || want.lids || want.brows || want.eyes), open = want.open ?? (blink === 2 ? 0.1 : null);
     let e = want.eyes ?? f.eyes ?? 'bead', l = want.lids ?? f.lids ?? null, k = want.open ?? lid;
+    const line = e === 'happy' || e === 'squeezed';                                      // drawn shut already
+    if (skin && !line) { if (open != null && open < 0.25) { l = 'shut'; k = 1; } else if (blink === 1 && !l && want.open == null) { l = 'half'; k = 1; } }   // lids come down, a frame half way
     if (acted) {
-      if (e !== 'happy' && open != null && open < 0.25 && skin) l = 'shut';
       if (l && !skin) { k = Math.min(k, l === 'shut' ? 0.1 : l === 'half' ? 0.45 : 0.8); l = null; }        // no skin colour, no lids: the bead itself narrows
-      if (e === 'happy') { k = 1; l = null; }
     }
-    eyes.geometry = EYES[e](); glint.visible = e !== 'happy' && l !== 'shut'; eyes.visible = l !== 'shut'; if (glints[e]) glint.geometry = glints[e];
+    if (line) { k = 1; l = null; }
+    eyes.geometry = EYES[e](); glint.visible = !line && l !== 'shut'; eyes.visible = l !== 'shut'; if (glints[e]) glint.geometry = glints[e];
     eyes.scale.y = glint.scale.y = k;
     lidM.visible = !!l; if (l) lidM.geometry = lidGeo(l);
     const b = want.brows ?? f.brows ?? (brows ? 'rest' : null); browM.visible = !!b; if (b) browM.geometry = browGeo(b);
-    setMouth(want.mouth ?? f.mouth ?? 'smile');
+    const m = said?.mouth ?? want.mouth ?? f.mouth ?? 'smile'; setMouth(m);
+    if (cheekM) cheekM.geometry = cheekGeo(want.cheeks ?? f.cheeks ?? LIFTS[want.mouth ?? f.mouth ?? m] ?? 'rest');                            // speaks: set by stage.say(), the mouth of the line being said
   };
   g.scale.setScalar(size);
   // look(yaw, pitch): slide the eyes round the head, in radians, as far as beads go (0.2). tick() looks straight ahead again.
@@ -910,17 +929,21 @@ export function face({ size = 1, gap = 0.3, cheeks = '#ff9eb1', sleepy = false, 
     for (const m of [eyes, glint, lidM]) { m.rotation.copy(gazeE); m.position.copy(gazeP); }
   };
   g.tick = (t) => {
-    g.look();
-    blink = ((t + gap * 7 + ph) % 3.4) < 0.16; lid = blink ? 0.1 : sleepy ? 0.32 + wave(t, 5, 0.08) : 1; show();
+    now = t; g.look();
+    blink = blinks(t + gap * 7 + ph, ph); lid = blink ? (blink === 2 ? 0.1 : 0.5) : sleepy ? 0.32 + wave(t, 5, 0.08) : 1; show();
   };
   // act({ feel, mouth, open, brows, lids, eyes }): hold an expression. act() goes back to blinking and smiling.
   //   feel: surprised | worried | cross | sleepy | delighted | sly sets the lot; anything else you name wins over it.
   //   open: 0 shut to 1 wide (stops the blinking).  mouth: smile, sad, flat, o, or a replacement mouth (EXPRESSIONS.mouths).
-  //   brows: rest, up, worried, cross, flat, sly.  lids: half, cross, worried, shut.  eyes: bead, wide, happy.
-  g.act = ({ open, mouth: m, feel, brows: b, lids: l, eyes: e } = {}) => {
-    want = { open: open == null ? null : Math.max(0.07, open), mouth: known('mouth', EVERY, m), feel: known('feeling', FEELINGS, feel), brows: known('brows', BROWS, b), lids: known('lids', LIDS, l), eyes: known('eyes', EYES, e) };
+  //   brows: rest, up, worried, cross, flat, sly.  lids: half, cross, worried, shut.  eyes: bead, wide, happy, shiny, squeezed.
+  //   cheeks: rest, up, flush, puff, low. Left out, a grin or a laugh pushes them up.
+  //   also: sad | hopeful | awe | proud | shy | love | content | determined | yuck, for feel.
+  g.act = ({ open, mouth: m, feel, brows: b, lids: l, eyes: e, cheeks: c } = {}) => {
+    want = { open: open == null ? null : Math.max(0.07, open), mouth: known('mouth', EVERY, m), feel: known('feeling', FEELINGS, feel), brows: known('brows', BROWS, b), lids: known('lids', LIDS, l), eyes: known('eyes', EYES, e), cheeks: known('cheeks', CHEEKS, c) };
     show();
   };
+  // hint(...): the same words, but only where nobody has asked for anything: what a face does by itself while it listens. A whole feeling is left alone.
+  g.hint = (o = {}) => { if (want.feel) return; const n = { ...want }; for (const k of ['open', 'mouth', 'brows', 'lids', 'eyes', 'cheeks']) n[k] = want[k] ?? o[k] ?? null; want = n; show(); };
   show();
   return g;
 }
@@ -1295,6 +1318,10 @@ export function createStage(canvas, settings = {}) {
   const draw = () => { focusLens(); if (stage.building && !stage.playing && !exporting && !stage.final) return; if (stage.final) stage.final(); else if (live.tracer) liveDraw(); else composer.render(); };   // stage.final: the slow optical render from clay-final.js
 
   const ticks = [], lates = [], lamps = [];
+  // everybody at second t: the scene's own moves, then the nods of whoever is talking. What hangs loose follows from that (after)
+  let folk = [], folkOf = -1; const onSet = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const company = () => { if (folkOf !== scene.children.length) { folkOf = scene.children.length; folk = []; scene.traverse((o) => { if (o.head && o.face?.hint) folk.push(o); }); } return folk; };   // everybody with a face
+  const run = (t) => { const was = stage.t; stage.t = t; for (const f of ticks) f(t); if (stage.lines.length) for (const w of new Set(stage.lines.map((q) => q.who))) if (w?.userData?.says) nods(w, t); if (stage.lines.some((q) => t >= q.at && t < q.at + q.seconds + 1.7)) company().forEach((w, i) => onSet(w) && listens(w, t, stage.lines, i * 1.7 + 1)); stage.t = was; };
   const stage = {
     batch, THREE, scene, camera, renderer, look, M, shots, t: 0, duration: o.duration, options: o, low, playing: false, focusAt: null,
     final: null, get rig() { return { composer, bokeh, key, hemi, fill, scene }; },                     // what clay-final.js needs to drive the passes
@@ -1319,10 +1346,14 @@ export function createStage(canvas, settings = {}) {
       try { return await m.still(stage, opts); } finally { exporting = false; stage.size(w, h); stage.seek(stage.t); }
     },
     // add(object, tick?): tick(t, object) runs once per clay frame. An object with its own .tick is animated automatically.
-    add(ob, tick) { scene.add(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); if (ob.late) lates.push((t) => ob.late(t, stage)); return ob; },   // ob.late(t, stage) runs once the camera is in place
+    add(ob, tick) { scene.add(ob); hung.find(ob); if (tick) ticks.push((t) => tick(t, ob)); else if (ob.tick) ticks.push(ob.tick); if (ob.late) lates.push((t) => ob.late(t, stage)); return ob; },   // ob.late(t, stage) runs once the camera is in place
     tick(fn) { ticks.push(fn); },
+    // join(ob): somebody put into a group that is on the set already, in the place of someone else: what hangs loose on them swings too
+    join(ob) { hung.find(ob); folkOf = -1; return ob; },
+    // say(who, at, line, { feel, voice, style, seconds, level, pan }): somebody speaks, in babble: the mouth, the nods and the sound. See clay-acting.js. Returns { from, to, seconds }
+    lines: [], say(who, at, line, opts) { return say(stage, who, at, line, opts); },
     // pose(t): move everything to time t without drawing (to measure a film before it is shown)
-    pose(t) { stage.t = look.twos ? Math.floor(t * o.fps + 1e-6) / o.fps : t; for (const f of ticks) f(stage.t); },
+    pose(t) { stage.t = look.twos ? Math.floor(t * o.fps + 1e-6) / o.fps : t; run(stage.t); hung.after(stage.t); },
     // rigs({ kind, for, skip, shots }): leave the sticks that hold up whatever flies in the picture (lib/clay-rigs.js). rigs(false): none
     rigs(r = true) { o.rigs = r; return stage; },
     // the shot on screen now, in a film or out of it
@@ -1392,7 +1423,7 @@ export function createStage(canvas, settings = {}) {
     seek(t) {
       const n = Math.floor(t * o.fps + 1e-6);
       stage.t = look.twos ? n / o.fps : t;
-      for (const f of ticks) f(stage.t);
+      run(stage.t); hung.after(stage.t);
       renderer.shadowMap.needsUpdate = true;                                          // the puppets may have moved
       setCamera(stage.t); for (const f of lates) f(stage.t); applyMood(n); boilAll(n); draw();
     },
@@ -1561,6 +1592,7 @@ export function createStage(canvas, settings = {}) {
       return { brightness: r3(L / N), saturation: r3(sat / N), blownPct: r3(hot / N * 100), blackPct: r3(black / N * 100), hueFamilies: hue.filter((x) => x / N > 0.03).length, pieces, ...info };
     },
   };
+  const hung = swing(stage, run);                                                    // braids, scarf ends, ears: clay-swing.js
   stage.fit();
   const onResize = () => { if (stage.playing) { stage.fit(); stage.seek(clock); } };   // named, so dispose can remove it
   addEventListener('resize', onResize);

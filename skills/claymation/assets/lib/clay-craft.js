@@ -5,6 +5,7 @@
 //   stage.add(wireTree()); kid.head.add(feltHat());      ready-made pieces: finished models, one to three draws each. Place them with .position
 // Living pieces (bunting) have .tick(t) and are pure in t.
 import { THREE, clay, matOf, addMaterial, sculpt, rng, noise, lerp, smooth, wave } from './claykit.js';
+import { loose } from './clay-swing.js';
 
 let P = { leaf: '#3fae7d', wood: '#a8674a', roof: '#d8503c', accent: '#f2a33c', cream: '#fbe3c0', ink: '#3a2a4c', sky: '#7cc6e4' };
 export const shareCraftPalette = (p) => { P = p; };                                  // clay-props.js hands over its palette, so usePalette() colours these too
@@ -264,23 +265,24 @@ function knitted(at, length, w, t, color, { gauge = 0.034, closed = false, nv = 
 }
 // knitScarf: a chunky striped scarf for a person: person.body.add(knitScarf()). stripe: a second colour or null. out: how far it stands off the chest (0.05 over a coat).
 export function knitScarf({ color = P.accent, stripe = P.cream, out = 0, size = 1, seed = 1 } = {}) {
-  const paint = stripe ? (row) => (Math.floor(row / 3 + 1e-6) % 3 === 2 ? stripe : color) : color, R = 0.212 + out * 0.6, parts = [];
-  parts.push(knitted((v) => { const a = v * TAU, s = Math.sin(a), c = Math.cos(a); return { c: [s * R, 0.79 - 0.02 * c, c * R], n: [s, 0.35, c], b: [-s * 0.3, 1, -c * 0.3] }; }, TAU * R, 0.115, 0.068, paint, { closed: true, nv: 56 }));
+  const paint = stripe ? (row) => (Math.floor(row / 3 + 1e-6) % 3 === 2 ? stripe : color) : color, R = 0.212 + out * 0.6, ends = []; let parts = [];
+  const ring = [knitted((v) => { const a = v * TAU, s = Math.sin(a), c = Math.cos(a); return { c: [s * R, 0.79 - 0.02 * c, c * R], n: [s, 0.35, c], b: [-s * 0.3, 1, -c * 0.3] }; }, TAU * R, 0.115, 0.068, paint, { closed: true, nv: 56 })], wool = (list, n) => assemble(list, 'wool', { wobble: 0.006, grain: 6, seed, hairs: { n, len: 0.022, w: 0.002 } });
   const tail = (pts, k0) => {
-    const c = new THREE.CatmullRomCurve3(pts.map(V3)), end = pts[pts.length - 1];
+    parts = []; const c = new THREE.CatmullRomCurve3(pts.map(V3)), end = pts[pts.length - 1];
     parts.push(knitted((v) => { const q = c.getPointAt(v), d = c.getTangentAt(v), b = new THREE.Vector3(1, 0, -q.x * 1.2).normalize(), n = d.clone().cross(b).normalize(); return { c: q.toArray(), n: n.toArray(), b: b.toArray() }; }, c.getLength(), 0.105, 0.05, paint, { nv: 26 }));
     for (let i = 0; i < 6; i++) { const x = end[0] + (i - 2.5) * 0.018, z = end[2] - (x - end[0]) * end[0] * 1.2, k = (noise(i * 3.1, k0, 0, seed) - 0.5) * 0.03; parts.push(strand([[x, end[1] + 0.012, z], [x + k * 0.4, end[1] - 0.035, z + 0.004], [x + k, end[1] - 0.075 - Math.abs(k), z]], 0.0085, i % 2 && stripe ? stripe : color, { seg: 6 })); }
+    ends.push(loose(pts[0], wool(parts, 110), { dir: [end[0] - pts[0][0], end[1] - pts[0][1], end[2] - pts[0][2]], len: c.getLength(), in: [0, 0, -1] }));
   };
   tail([[0.02, 0.79, 0.222 + out], [0.075, 0.715, 0.272 + out], [0.1, 0.6, 0.302 + out], [0.104, 0.45, 0.328 + out]], 1);
   tail([[-0.01, 0.78, 0.225 + out], [-0.045, 0.71, 0.262 + out], [-0.066, 0.62, 0.288 + out], [-0.072, 0.54, 0.302 + out]], 2);
-  return group('knitted scarf', size, assemble(parts, 'wool', { wobble: 0.006, grain: 6, seed, hairs: { n: 420, len: 0.022, w: 0.002 } }));
+  return group('knitted scarf', size, wool(ring, 200), ...ends);
 }
 // knitHat: a ribbed hat with a turned-up edge and a yarn pompom (pom: a colour, or null). Origin as feltHat.
 export function knitHat({ color = P.accent, cuff = color, pom = P.cream, size = 1, seed = 1 } = {}) {
   const body = turned([[0.262, 0.08], [0.266, 0.14], [0.246, 0.215], [0.18, 0.285], [0.08, 0.325], [0, 0.33]], color, { nu: 40, nv: 14, uv: (u, v) => [u * 36, v * 13] });
   const brim = turned([[0.25, 0.145], [0.284, 0.148], [0.298, 0.1], [0.29, 0.052], [0.25, 0.048]], cuff, { nu: 72, nv: 8, flip: true, uv: (u, v) => [u * 36, v * 7], tweak: (q, y, a) => [q + 0.007 * Math.cos(a * 36), y] });
-  const ball = pom && assemble([orb(0.07, 16, 10, pom, null, { side: SIDE.hair })], 'wool', { seed, hairs: { n: 1100, len: 0.062, w: 0.0085, lie: 0.35, curl: 0.35, all: true } }); if (ball) ball.position.set(0, 0.375, -0.01);
-  const g = group('knitted hat', size, assemble([body, brim], 'wool', { wobble: 0.006, grain: 6, seed, hairs: { n: 380, len: 0.022, w: 0.002 } }), ball); g.rotation.x = -0.12; return g;
+  const ball = pom && assemble([orb(0.07, 16, 10, pom, null, { side: SIDE.hair })], 'wool', { seed, hairs: { n: 1100, len: 0.062, w: 0.0085, lie: 0.35, curl: 0.35, all: true } }); if (ball) ball.position.set(0, 0.375, -0.01); const pompom = ball && loose([0, 0.32, 0], ball, { dir: [0, 1, 0], len: 0.12, beat: 3, hang: 0, max: 0.5 });
+  const g = group('knitted hat', size, assemble([body, brim], 'wool', { wobble: 0.006, grain: 6, seed, hairs: { n: 380, len: 0.022, w: 0.002 } }), pompom); g.rotation.x = -0.12; return g;
 }
 // yarnBall: a wound ball with a loose end trailing off. Origin on the ground, 0.4 across.
 export function yarnBall({ color = P.roof, size = 1, seed = 1 } = {}) {

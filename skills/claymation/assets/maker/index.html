@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Character maker</title>
+<style>
+:root{--ink:#352a40;--soft:#6d6078;--card:#fffaf3;--line:#35204a1c;--pop:#d8472b;--w:392px;--h:0px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#d9b99b;color:var(--ink);font:500 15px/1.35 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#stage:active{cursor:grabbing}
+.side{position:fixed;top:16px;right:16px;bottom:16px;width:calc(var(--w) - 16px);display:flex;flex-direction:column;background:var(--card);border-radius:24px;box-shadow:0 10px 40px #35204a38;overflow:hidden}
+.head{padding:16px 20px 0;display:flex;gap:8px;align-items:center}.head input{flex:1;min-width:0;border:0;background:none;font:700 24px/1.2 inherit;font-family:inherit;font-size:24px;font-weight:700;color:inherit;padding:4px 0;border-bottom:2px solid var(--line);border-radius:0}.head input:focus{outline:0;border-color:var(--pop)}
+.tabs{display:flex;gap:2px;padding:12px 14px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}.tabs button{flex:1;background:none;border:0;font:inherit;color:var(--soft);padding:10px 8px 12px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}.tabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-color:var(--pop)}
+.page{flex:1;overflow:auto;padding:8px 20px 20px}.page[hidden]{display:none}
+h3{font-size:15px;font-weight:700;margin:18px 0 8px}h3 small{font-weight:500;color:var(--soft);margin-left:6px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;border:0;border-radius:14px;padding:10px 14px;min-height:42px;background:#35204a0f;color:inherit;cursor:pointer}.chip:hover{background:#35204a1c}.chip[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.dot{width:42px;height:42px;border:0;border-radius:48% 52% 50% 50%/52% 48% 52% 48%;background:radial-gradient(circle at 34% 28%,#ffffff59,#fff0 46%),var(--c);box-shadow:inset -3px -4px 6px #0000001f;cursor:pointer;position:relative;padding:0}.dot[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:3px}
+.dot.mix{background:conic-gradient(#d8472b,#f2b632,#5aa77a,#4a7fd8,#7a5aa8,#d8472b);overflow:hidden}.dot.mix input{position:absolute;inset:-10px;width:80px;height:80px;opacity:0;cursor:pointer}.dot.no{background:#35204a0f;box-shadow:none}.dot.no::after{content:"";position:absolute;left:9px;right:9px;top:20px;height:2px;background:var(--soft);transform:rotate(-45deg)}
+.slide{display:grid;grid-template-columns:84px 1fr 84px;gap:10px;align-items:center;color:var(--soft);font-size:14px;margin:6px 0}.slide b{color:var(--ink);font-weight:500}.slide :last-child{text-align:right}input[type=range]{width:100%;height:32px;accent-color:var(--pop);margin:0}
+.line{display:flex;gap:8px}.line input{flex:1;min-width:0;font:inherit;color:inherit;padding:10px 14px;border:0;border-radius:14px;background:#35204a0f}
+.foot{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.foot .chip{padding:12px 14px}.go{flex:1;background:var(--pop)!important;color:#fff!important;font-weight:700}.go:hover{filter:brightness(1.06)}
+.say{position:fixed;left:20px;bottom:20px;max-width:min(420px,calc(100vw - var(--w) - 40px));padding:12px 16px;border-radius:16px;background:var(--ink);color:var(--card);font-weight:500}.say[hidden]{display:none}.say button{font:inherit;font-weight:700;color:#ffc9a3;background:none;border:0;padding:4px 0 4px 12px;cursor:pointer;text-decoration:underline}
+button:focus-visible,input:focus-visible{outline:3px solid #7a5cff;outline-offset:2px}
+@media (max-width:760px){:root{--w:0px;--h:54vh}.side{top:auto;left:0;right:0;bottom:0;width:auto;height:var(--h);border-radius:24px 24px 0 0}.head{padding:12px 16px 0}.head input{font-size:20px}.tabs{padding:4px 8px 0}.page{padding:4px 16px 16px}.say{left:12px;right:12px;bottom:auto;top:12px;max-width:none}}
+@media (prefers-reduced-motion:no-preference){.chip,.dot{transition:transform .12s}.chip:active,.dot:active{transform:scale(.94)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="stage" aria-label="Your character on a turntable. Drag to turn it."></canvas>
+<main class="side">
+  <div class="head"><input id="name" aria-label="Name" maxlength="40" spellcheck="false" autocomplete="off"><button class="chip" id="undo">Undo</button></div>
+  <div class="tabs" role="tablist"></div>
+  <div id="pages" style="display:contents"></div>
+  <div class="foot"><button class="chip" id="dice">Surprise me</button><button class="chip go" id="save">Save</button></div>
+</main>
+<div class="say" role="status" hidden></div>
+<script type="module">
+import { mount, model, addMood } from './lib/claykit.js';
+import { person, HABITS as DOES } from './lib/clay-props.js';
+import { say, react, REACTIONS } from './lib/clay-acting.js';
+import { speak } from './lib/clay-voice.js';
+import { STYLES, GAITS, HABITS, VOICES, TALK, tidy, options, named, slug, file } from './look.mjs';
+
+const $ = (q) => document.querySelector(q), el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) k in e && k !== 'style' ? e[k] = v : e.setAttribute(k, v); e.append(...kids); return e; };
+const SKIN = ['#fbe0c8', '#f2c7a5', '#eeb995', '#d99a6c', '#c98a5e', '#a8693f', '#8d5a3c', '#6b4129', '#4f2f22'], HAIR = ['#2c2026', '#4a2c22', '#5a3a2c', '#8a5232', '#b5703a', '#d8a04a', '#f0d08a', '#c8452b', '#ece0d4', '#a9a4ad', '#e58aa8', '#5aa7a0'];
+const CLOTH = ['#dc4433', '#e0702b', '#f2b632', '#8fb04a', '#3f8f63', '#5aa79a', '#4a7fd8', '#3a4a86', '#7a5aa8', '#d9739a', '#8a5a42', '#fbf3e4', '#8d8798', '#3a3558'];
+const CALL = Object.fromEntries('#fbe0c8 porcelain #f2c7a5 light #eeb995 peach #d99a6c tan #c98a5e honey #a8693f caramel #8d5a3c brown #6b4129 deep-brown #4f2f22 dark-brown #2c2026 black #4a2c22 dark-brown #5a3a2c brown #8a5232 chestnut #b5703a ginger-brown #d8a04a dark-blond #f0d08a blond #c8452b red #ece0d4 white #a9a4ad grey #e58aa8 pink #5aa7a0 teal #dc4433 red #e0702b orange #f2b632 yellow #8fb04a lime #3f8f63 green #5aa79a teal #4a7fd8 blue #3a4a86 navy #7a5aa8 purple #d9739a pink #8a5a42 brown #fbf3e4 cream #8d8798 grey #3a3558 ink #b9803f brass'.split(' ').reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1].replace('-', ' ')]]), []));
+const SETS = [['#dc4433', '#3a4a86', '#f2b632'], ['#7a5aa8', '#453f6b', '#5aa79a'], ['#f2b632', '#3f6f63', '#dc4433'], ['#4a7fd8', '#8a5a42', '#fbf3e4'], ['#5aa79a', '#3a3558', '#e0702b'], ['#d9739a', '#56609a', '#f2b632'], ['#fbf3e4', '#8a5a42', '#3f8f63'], ['#e0702b', '#3a4a86', '#5aa79a'], ['#3f8f63', '#6b4a3a', '#f0d08a']];
+const NAMES = ['Pip', 'Mumu', 'Otis', 'Juno', 'Bram', 'Lola', 'Teo', 'Wren', 'Nana', 'Hugo', 'Suki', 'Fern', 'Ravi', 'Dot', 'Amara', 'Gus', 'Noor', 'Ines', 'Kofi', 'Maple'], pick = (a) => a[Math.floor(Math.random() * a.length)];
+const KINDS = { Kid: { size: 0.72, voice: { like: 'kid' }, gait: 'bouncy' }, 'Little one': { size: 0.58, voice: { like: 'tiny' }, gait: 'waddle' }, 'Grown-up': { size: 1, voice: { like: 'grown' }, gait: 'stroll' }, Grandparent: { size: 0.96, voice: { like: 'old' }, gait: 'shuffle', hair: '#ece0d4', glasses: '#b9803f' }, 'Big one': { size: 1.22, voice: { like: 'deep' }, gait: 'march' } };
+const WORDS = { bob: 'Bob', bun: 'Bun', curly: 'Curly', crop: 'Short', afro: 'Afro', coils: 'Coils', locs: 'Locs', braids: 'Braids', ponytail: 'Ponytail', long: 'Long', cap: 'Cap', none: 'Bald', glasses: 'Pushes glasses up', scratch: 'Scratches head', hips: 'Hands on hips', rub: 'Rubs hands', yawn: 'Yawns', bounce: 'Bounces', tilt: 'Tilts head', chin: 'Hand on chin', chest: 'Hand on heart',
+  tiny: 'Tiny', kid: 'Kid', grown: 'Grown-up', deep: 'Deep', old: 'Old', giant: 'Giant', blips: 'Video-game blips', mumble: 'Mumbles', babble: 'Babble' };
+const word = (s) => WORDS[s] ?? s[0].toUpperCase() + s.slice(1);
+
+/* ---------- the character ---------- */
+let name = 'Pip', look, past = [], who = null, turn = 0.35, spin = 0, stage, slot, shot = 'body', doing = null, act = null, home = false, held = null;
+const fromHash = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))); return d && typeof d === 'object' ? d : null; } catch { return null; } };
+const toHash = () => { try { history.replaceState(null, '', '#c=' + btoa(unescape(encodeURIComponent(JSON.stringify({ name, look }))))); } catch {} };
+const start = location.hash.startsWith('#c=') ? fromHash() : null; name = named(start?.name) || 'Pip';
+look = tidy(start?.look ?? { size: 0.72, skin: '#f2c7a5', hair: '#5a3422', style: 'braids', top: '#dc4433', bottom: '#3a4a86', scarf: '#f2b632', gait: 'bouncy', habits: ['tilt'], voice: { like: 'kid' }, seed: 4 });
+const CIRCLE = Array.from({ length: 12 }, (_, i) => [Math.sin(i / 12 * 6.283) * 0.62, Math.cos(i / 12 * 6.283) * 0.62]);
+function build() {
+  if (!slot) return; const t = stage.t; if (who) { slot.remove(who); who.traverse((o) => o.geometry?.dispose()); }
+  const o = options(look), walk = shot === 'walk';
+  who = person({ ...o, ...(walk ? { pose: 'walk', path: CIRCLE, every: 4.6 / Math.max(0.6, look.size) * (look.gait === 'shuffle' || look.gait === 'tiptoe' || look.gait === 'waddle' ? 1.7 : 1) } : {}) }); who.name = name; act = null; slot.add(who); stage.join(who); if (stage.ready && !stage.playing) stage.seek(t);
+}
+function change(o, { quiet } = {}) { past.push(JSON.stringify({ name, look })); if (past.length > 60) past.shift(); look = tidy({ ...look, ...o }); if (!quiet) build(); toHash(); paint(); }
+
+/* ---------- the voice ---------- */
+let ac = null, playing = null;
+function talk(line, feel) {
+  const at = stage.t + 1 / 12, desk = { lines: [], sound: { voice() {} }, options: { fps: stage.options.fps } }; who.userData.says = undefined; who.face.speaks = undefined;
+  let q; try { say(desk, who, at, line, feel ? { feel } : {}); q = desk.lines[0]; } catch { return; } stage.lines.splice(0, stage.lines.length, q); act = feel ? { feel, at, seconds: Math.max(1.4, q.seconds) } : null;
+  try { ac ??= new (window.AudioContext ?? window.webkitAudioContext)(); ac.resume(); playing?.stop(); const d = speak(q.sound, q.v, ac.sampleRate), b = ac.createBuffer(1, d.length, ac.sampleRate); b.copyToChannel(d, 0); playing = ac.createBufferSource(); playing.buffer = b; playing.connect(ac.destination); playing.start(ac.currentTime + 1 / 12); } catch (e) { tell('No sound in this browser.'); }
+}
+const LINES = { surprised: '*gasp* Whoa!', delighted: '*giggle* Yes, yes, yes!', worried: '*hmm* Are you sure?', cross: 'Hey! That is mine!', sleepy: '*yawn* So tired.', sly: 'I have a plan.', sad: '*aww* It is broken.', hopeful: 'Is that for me?', awe: '*ooh* Look at that.', proud: 'I made it myself!', shy: 'Oh. Hello there.', love: '*aww* Thank you.', content: '*mm* That is nice.', determined: 'Right. Let us go!', yuck: 'What is that smell?' };
+
+/* ---------- the panel ---------- */
+const painters = [], paint = () => painters.forEach((f) => f());
+const chips = (list, get, set, label = word) => { const row = el('div', { className: 'row' }); for (const v of list) { const b = el('button', { className: 'chip', textContent: label(v), onclick: () => set(v) }); painters.push(() => b.setAttribute('aria-pressed', get(v))); row.append(b); } return row; };
+const dots = (what, list, key, none) => { const row = el('div', { className: 'row' }), add = (c, extra) => { const b = el('button', { className: 'dot ' + (extra ?? ''), onclick: () => change({ [key]: c }), title: c ? CALL[c] ?? c : 'None' }); b.setAttribute('aria-label', c ? `${what}: ${CALL[c] ?? c}` : `No ${what}`); if (c) b.style.setProperty('--c', c); painters.push(() => b.setAttribute('aria-pressed', (look[key] ?? null) === c)); row.append(b); };
+  if (none) add(null, 'no'); list.forEach((c) => add(c)); const i = el('input', { type: 'color', onchange: (e) => change({ [key]: e.target.value }) }); i.setAttribute('aria-label', `Another colour for ${what}`); const m = el('label', { className: 'dot mix', title: 'Another colour' }, i); painters.push(() => { if (look[key]) i.value = look[key]; }); row.append(m); return row; };
+const slide = (a, b, min, max, get, set) => { const i = el('input', { type: 'range', min, max, step: 0.01 }); i.setAttribute('aria-label', `${a} to ${b}`); i.onchange = () => set(+i.value); painters.push(() => { i.value = get(); }); return el('label', { className: 'slide' }, el('span', { textContent: a }), i, el('span', { textContent: b })); };
+const h = (t, s) => el('h3', {}, t, ...(s ? [el('small', { textContent: s })] : [])), voice = (o) => { change({ voice: { ...look.voice, ...o } }); talk($('#line').value); };
+const line = el('input', { id: 'line', value: 'Hello! Is that for me?', maxLength: 90 }); line.setAttribute('aria-label', 'A line to say'); line.onkeydown = (e) => { if (e.key === 'Enter') talk(line.value); };
+const TABS = {
+  Body: ['body', () => [h('Start from'), chips(Object.keys(KINDS), () => false, (k) => change(KINDS[k]), (k) => k), h('Height'), slide('Small', 'Tall', 0.55, 1.25, () => look.size, (v) => change({ size: v })), h('Skin'), dots('skin', SKIN, 'skin')]],
+  Hair: ['face', () => [h('Style'), chips(STYLES, (v) => look.style === v, (v) => change({ style: v })), h('Colour'), dots('hair', HAIR, 'hair'), h('Bands and hats'), dots('hat', CLOTH.slice(0, 11), 'hatColor')]],
+  Clothes: ['body', () => [h('Top'), dots('top', CLOTH, 'top'), h('Trousers'), dots('trousers', CLOTH, 'bottom'), h('Hat'), chips([null, 'bobble', 'beanie', 'felt', 'top'], (v) => look.hat === v, (v) => change({ hat: v }), (v) => ({ bobble: 'Bobble hat', beanie: 'Beanie', felt: 'Felt hat', top: 'Top hat' })[v] ?? 'None'), h('Scarf'), dots('scarf', CLOTH.slice(0, 12), 'scarf', true), h('Coat'), dots('coat', CLOTH, 'coat', true)]],
+  Face: ['face', () => [h('Glasses'), dots('glasses', ['#b9803f', '#3a3558', '#dc4433', '#4a7fd8', '#8d8798'], 'glasses', true), h('Eyebrows'), chips([false, true], (v) => look.brows === v, (v) => change({ brows: v }), (v) => (v ? 'Always there' : 'Only when feeling something')), h('Try a feeling', 'they all come with every character'), chips(Object.keys(REACTIONS), (v) => act?.feel === v && stage?.t < act.at + act.seconds, (v) => { talk(LINES[v], v); paint(); })]],
+  Moves: ['walk', () => [h('Walk'), chips(GAITS, (v) => look.gait === v, (v) => change({ gait: v })), h('Little habits', 'up to four, while they stand about'), chips(HABITS, (v) => look.habits.includes(v), (v) => { const on = look.habits.includes(v); change({ habits: on ? look.habits.filter((x) => x !== v) : [...look.habits, v].slice(-4) }, { quiet: true }); go('body'); build(); if (!on) doing = { name: v, at: stage.t + 0.2 }; }, word), el('p', { className: 'row' }, el('button', { className: 'chip', textContent: 'Watch them walk', onclick: () => { go('walk'); build(); } }))]],
+  Voice: ['face', () => [h('Voice'), chips(VOICES, (v) => look.voice.like === v, (v) => voice({ like: v })), h('Sound'), slide('Lower', 'Higher', 0.7, 1.4, () => look.voice.higher, (v) => voice({ higher: v })), slide('Slower', 'Faster', 0.7, 1.4, () => look.voice.pace, (v) => voice({ pace: v })), slide('Flat', 'Sing-song', 0.3, 2, () => look.voice.lilt, (v) => voice({ lilt: v })), h('Way of talking'), chips(TALK, (v) => look.voice.style === v, (v) => voice({ style: v })), h('Say something', 'it comes out as babble'), el('div', { className: 'line' }, line, el('button', { className: 'chip', textContent: 'Speak', onclick: () => talk(line.value) }))]],
+};
+const tabs = $('.tabs'), pages = $('#pages');
+for (const [k, [cam, make]] of Object.entries(TABS)) {
+  const p = el('section', { className: 'page', hidden: true, id: 'p-' + k }), b = el('button', { textContent: k, id: 't-' + k, onclick: () => open(k) }); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', b.id); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', p.id); p.append(...make()); pages.append(p); tabs.append(b);
+}
+function open(k) { for (const n of Object.keys(TABS)) { $('#p-' + n).hidden = n !== k; $('#t-' + n).setAttribute('aria-selected', n === k); } const was = shot; go(TABS[k][0]); if (was !== shot && (was === 'walk' || shot === 'walk')) build(); }
+tabs.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const l = [...tabs.children], i = (l.indexOf(document.activeElement) + d + l.length) % l.length; l[i].focus(); l[i].click(); };
+
+/* ---------- the studio ---------- */
+const CAMS = { body: () => ({ y: 0.6 * look.size + 0.02, tall: 1.3 * look.size + 0.32 }), face: () => ({ y: 0.92 * look.size, tall: 0.86 * look.size + 0.08 }), walk: () => ({ y: 0.6 * look.size, tall: 2.0 }) }; let eye = null;
+function go(s) { shot = s; }
+function aim(cam) {                                                                    // the panel covers part of the page: the picture is centred in what is left
+  const W = innerWidth, H = innerHeight, narrow = W <= 760, pw = narrow ? 0 : 392, ph = narrow ? H * 0.54 : 0, w = W - pw, hh = H - ph, C = CAMS[shot](), lens = Math.tan(12 * Math.PI / 180) / (W < H ? Math.max(W / H, 0.62) : 1), wide = Math.min(1, w / hh / 0.86), tall = C.tall / wide * (H / hh), to = { y: C.y, d: tall / 2 / lens };
+  eye ??= to; const k = 0.28; eye = { y: eye.y + (to.y - eye.y) * k, d: eye.d + (to.d - eye.d) * k };
+  cam.fov = Math.atan(lens) * 360 / Math.PI; cam.position.set(0, eye.y + eye.d * 0.09, eye.d); cam.lookAt(0, eye.y, 0); cam.setViewOffset(W, H, pw / 2, ph / 2, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+}
+addMood('studio', { top: '#e2a184', bot: '#f0bf9c', haze: '#f0bf9c', sky: '#ffe9d8', ground: '#e8b08c', hemi: 0.62, keyI: 3.5 }, 'morning');
+const settings = { radius: 1.5, thumb: 0.42, lens: 24, mood: 'studio', duration: 600, batch: false };
+stage = await mount($('#stage'), (s) => {
+  stage = s; s.add(model([{ box: [26, 0.3, 26], at: [0, -0.42, 0], color: '#eab592' }], { wobble: 0.01, boil: 0 })); s.add(model([{ drum: [0.98, 1.02, 0.1], at: [0, -0.1, 0], color: '#c98a5e' }, { drum: [0.93, 0.93, 0.03], at: [0, -0.024, 0], color: '#f3dcb8' }], { wobble: 0.012, boil: 0.2 }));
+  slot = new s.THREE.Group(); slot.late = () => aim(s.camera); s.add(slot); s.shot('studio', { pos: [0, 0.9, 5], tgt: [0, 0.6, 0] }); s.use('studio');
+  s.tick((t) => { if (!held) spin *= 0.86; turn += spin; slot.rotation.y = shot === 'walk' ? 0 : turn; if (!who) return; who.tick(t); if (doing) { const u = t - doing.at, len = DOES[doing.name].seconds; if (u > len + 0.4) doing = null; else if (u > 0) who.habit(t, doing.name, Math.min(1, u / 0.35, (len + 0.4 - u) / 0.35)); } if (act) react(who, t, act.at, act.feel, { seconds: act.seconds }); });
+  build();
+}, settings);
+$('#stage').style.cssText = ''; stage.controls.enabled = false;
+
+const cv = $('#stage');
+cv.onpointerdown = (e) => { held = e.clientX; spin = 0; cv.setPointerCapture(e.pointerId); }; cv.onpointermove = (e) => { if (held == null) return; const d = (e.clientX - held) * 0.011; held = e.clientX; turn += d; spin = d * 0.6; }; cv.onpointerup = cv.onpointercancel = () => { held = null; };
+
+/* ---------- keeping them ---------- */
+const box = $('.say'); let hide = 0; function tell(text, ...more) { box.replaceChildren(text, ...more.map(([t, f]) => el('button', { textContent: t, onclick: f }))); box.hidden = false; clearTimeout(hide); hide = setTimeout(() => { box.hidden = true; }, more.length ? 15000 : 6000); }
+const nm = $('#name'); nm.value = name; nm.onchange = () => { past.push(JSON.stringify({ name, look })); name = named(nm.value) || pick(NAMES); nm.value = name; toHash(); };
+$('#undo').onclick = () => { const p = past.pop(); if (!p) { tell('Nothing to undo.'); return; } ({ name, look } = JSON.parse(p)); nm.value = name; build(); toHash(); paint(); };
+$('#dice').onclick = () => {
+  const [top, bottom, extra] = pick(SETS), kind = pick(Object.values(KINDS)), style = pick(STYLES), old = kind.gait === 'shuffle', dress = Math.random();
+  change({ hat: null, scarf: null, coat: null, glasses: null, skin: pick(SKIN), hair: old ? pick(['#ece0d4', '#a9a4ad']) : pick(HAIR.slice(0, 8)), ...kind, ...(old ? {} : { glasses: Math.random() < 0.25 ? '#b9803f' : null }), style, top, bottom, hatColor: extra, seed: 1 + Math.floor(Math.random() * 90), size: kind.size * (0.95 + Math.random() * 0.1),
+    ...(dress < 0.35 ? { scarf: extra } : dress < 0.55 ? { hat: pick(['bobble', 'beanie', 'felt']) } : dress < 0.7 ? { coat: extra } : {}), habits: [pick(HABITS.slice(1)), pick(HABITS.slice(1))], gait: Math.random() < 0.5 ? kind.gait : pick(GAITS), voice: { ...kind.voice, higher: 0.88 + Math.random() * 0.26, lilt: 0.8 + Math.random() * 0.7 } });
+  past.push(JSON.stringify({ name, look })); past.pop(); if (NAMES.includes(name)) { name = pick(NAMES.filter((n) => n !== name)); nm.value = name; toHash(); } talk('*hm* Hello!', 'delighted');
+};
+async function save(replace) {
+  if (!slug(name)) { tell('Give them a name first.'); nm.focus(); return; }
+  if (home) {
+    const r = await fetch('/cast/' + slug(name) + (replace ? '?replace' : ''), { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, look }) }).catch(() => null);
+    if (r?.ok) tell(`${name} is in your cast. Ask Claude to put ${name} in a film.`); else if (r?.status === 409) tell(`You already have a ${name}.`, ['Replace', () => save(true)]); else tell('That did not save. Is the maker still running?'); return;
+  }
+  const a = el('a', { href: URL.createObjectURL(new Blob([file(name, look)], { type: 'text/javascript' })), download: slug(name) + '.js' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  tell(`Saved ${slug(name)}.js.`, ['Copy for Claude instead', async () => { try { await navigator.clipboard.writeText(`Add this character to my clay cast:\n\n${file(name, look)}`); tell('Copied. Paste it to Claude.'); } catch { tell('This browser would not let me copy.'); } }]);
+}
+$('#save').onclick = () => save();
+fetch('/cast.json').then((r) => (r.ok ? r.json() : null)).then((l) => {
+  if (!Array.isArray(l)) return; home = true; $('#save').textContent = 'Save to my cast'; if (!l.length) return;
+  $('#p-Body').prepend(h('Your cast'), chips(l, () => false, async (c) => { const m = await fetch('/cast/' + c.id).then((r) => r.json()); past.push(JSON.stringify({ name, look })); name = m.name; look = tidy(m.look); nm.value = name; build(); toHash(); paint(); }, (c) => c.name));
+}).catch(() => {});
+open('Body'); paint(); window.__maker = { get who() { return who; }, get look() { return look; }, change, talk, open };
+</script>
+</body>
+</html>

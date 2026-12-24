@@ -25,7 +25,7 @@ export function clean(d, reach = 100) {
   const S = { things: [] }; if (!d || typeof d !== 'object' || Array.isArray(d)) return S;
   if (typeof d.mood === 'string' && own(MOODS, d.mood)) S.mood = d.mood;
   if (dyes(d.colors)) S.colors = dyes(d.colors);
-  if (d.sound && typeof d.sound === 'object') { const m = tidy({ music: num(d.sound.music, 0, 2), ambience: num(d.sound.ambience, 0, 2), cues: num(d.sound.cues, 0, 2) }); if (Object.keys(m).length) S.sound = m; }
+  if (d.sound && typeof d.sound === 'object') { const m = tidy({ music: num(d.sound.music, 0, 2), ambience: num(d.sound.ambience, 0, 2), cues: num(d.sound.cues, 0, 2), voices: num(d.sound.voices, 0, 2) }); if (Object.keys(m).length) S.sound = m; }
   let twins = 0;
   for (const e of Array.isArray(d.things) ? d.things.slice(0, 1000) : []) {
     const o = e?.on; if (!o || typeof o !== 'object') continue;
@@ -329,7 +329,7 @@ function put(W, live = false) {                                                 
   }
   paint(W, ones);
   const mood = S.mood ?? null; if (mood !== W.mood) { stage.mood(mood ?? W.mood0, true); W.mood = mood; }
-  const mix = JSON.stringify(S.sound ?? {}); if (mix !== W.sound && (W.sound || mix !== '{}')) { if (stage.sound?.active) stage.sound.mix?.({ music: 1, ambience: 1, cues: 1, ...S.sound }); W.sound = mix; }
+  const mix = JSON.stringify(S.sound ?? {}); if (mix !== W.sound && (W.sound || mix !== '{}')) { if (stage.sound?.active) stage.sound.mix?.({ music: 1, ambience: 1, cues: 1, voices: 1, ...S.sound }); W.sound = mix; }
   if (!live) stage.editNotes = W.lost.map((e) => `an edit no longer finds its thing and was left out: ${describe(e.on)}`);
   return W;
 }
@@ -537,7 +537,7 @@ export function editor(stage, { onClose } = {}) {
     const mood = el('select'); mood.setAttribute('aria-label', 'Time of day'); Object.keys(MOODS).forEach((m) => mood.append(el('option', { value: m, textContent: cap(m) }))); mood.value = stage.moodName;
     mood.onchange = () => edit(() => { if (mood.value === W.mood0) delete S.mood; else S.mood = mood.value; if (W.mood === (S.mood ?? null)) stage.mood(mood.value, true); }); out.push(mood);
     const snd = stage._sound?.active && stage._sound.mix?.(), pct = (v) => (v ? `${Math.round(v * 100)}%` : 'Off');
-    if (snd) for (const [k, name] of [['music', 'Music'], ['ambience', 'Ambience'], ['cues', 'Sounds']]) if (snd.has[k]) out.push(slider(name, 0, 2, 0.1, S.sound?.[k] ?? 1, pct, () => {}, (v) => edit(() => { S.sound = { ...S.sound, [k]: v }; if (v === 1) delete S.sound[k]; if (!Object.keys(S.sound).length) delete S.sound; })));
+    if (snd) for (const [k, name] of [['music', 'Music'], ['ambience', 'Ambience'], ['cues', 'Sounds'], ['voices', 'Voices']]) if (snd.has[k]) out.push(slider(name, 0, 2, 0.1, S.sound?.[k] ?? 1, pct, () => {}, (v) => edit(() => { S.sound = { ...S.sound, [k]: v }; if (v === 1) delete S.sound[k]; if (!Object.keys(S.sound).length) delete S.sound; })));
     return out;
   }
   function thing() {

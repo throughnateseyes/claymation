@@ -4,12 +4,16 @@
 //   node cast.mjs list                               who is on the shelf
 //   node cast.mjs add  <project> <name>              bring someone into a project
 //   node cast.mjs show <project> <name>              only the picture, to look at while building
+//   node cast.mjs make [port]                        the character maker: a page to dress someone, hear them and put them on the shelf
+//   node cast.mjs make --out maker.html              the same page as one file, to send to somebody
 // The shelf is ~/.claymation/cast, or the folder in CLAYMATION_CAST. It is outside the skill, so updating the skill never loses anybody.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execFile } from 'node:child_process';
+import { serve } from './serve.mjs';
+import { file, named, slug as slugOf, tidy, MARK } from '../assets/maker/look.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), assets = path.join(here, '../assets'), shelf = process.env.CLAYMATION_CAST || path.join(os.homedir(), '.claymation', 'cast');
 const stop = (m, code = 2) => { console.error(m); process.exit(code); };
@@ -57,6 +61,7 @@ import { character } from '../lib/clay-cast.js';
 export default character('${Name}', {
   size: 0.9, skin: '#f2c7a5', hair: '#5a3a2c', style: 'bob', top: '#e0522b', bottom: '#3a4a78',
   gait: 'stroll',                          // stroll | bouncy | shuffle | march | tiptoe | waddle | strut, or { stride, swing, bounce, sway, lean }
+  voice: 'kid',                            // tiny | kid | grown | deep | old | giant, or { like: 'kid', pitch: 360, lilt, pace, breath, tremor, rasp, style }
   habits: ['tilt', 'chin'],                // glasses | scratch | hips | rub | yawn | bounce | tilt | chin | chest
 }, (p) => {
   // Sculpt what no option covers, and hang it on p.head, p.body or p.hands[0 | 1].
@@ -78,4 +83,30 @@ export default character('${Name}', {
   if (!fs.existsSync(path.join(dir, 'lib', 'clay-cast.js'))) stop(`${rest[0]} was made with an older kit, without clay-cast.js. Start a new project, or copy assets/lib over its lib/`, 1);
   check(from); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(from, f); const v = id.replace(/-(\w)/g, (_, c) => c.toUpperCase()).replace(/^(\d)/, '_$1');
   console.log(`${f}\nIn scene.js:  import ${v} from './cast/${id}.js';   const ${v}1 = stage.add(${v}());`);
-} else stop('usage: node cast.mjs new | save | show | add <project> <name>, or list');
+} else if (verb === 'make') {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clay-maker-')), out = rest.indexOf('--out'); fs.cpSync(path.join(assets, 'maker'), tmp, { recursive: true }); fs.cpSync(path.join(assets, 'lib'), path.join(tmp, 'lib'), { recursive: true });
+  const clear = () => fs.rmSync(tmp, { recursive: true, force: true });
+  if (out >= 0) { try { console.log(execFileSync(process.execPath, [path.join(here, 'bundle.mjs'), tmp, path.resolve(rest[out + 1] ?? 'character-maker.html')], { encoding: 'utf8' }).trim()); } finally { clear(); } process.exit(0); }
+  const say = (res, code, body = '') => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body && JSON.stringify(body)); }, lookOf = (id) => path.join(shelf, id + '.look.json');
+  const also = (req, res) => {                                                              // the shelf, for this page only: PUT needs our own origin, and what comes in is a look, never code
+    const u = new URL(req.url, 'http://x'), id = u.pathname.match(/^\/cast\/([a-z0-9-]{1,60})$/)?.[1];
+    if (req.method === 'GET' && u.pathname === '/cast.json') { say(res, 200, fs.existsSync(shelf) ? fs.readdirSync(shelf).filter((f) => f.endsWith('.look.json')).map((f) => { try { return { id: f.slice(0, -10), name: JSON.parse(fs.readFileSync(path.join(shelf, f), 'utf8')).name }; } catch { return null; } }).filter((c) => c && fs.existsSync(path.join(shelf, c.id + '.js'))) : []); return true; }
+    if (!id) return false;
+    if (req.method === 'GET') { if (fs.existsSync(lookOf(id))) say(res, 200, JSON.parse(fs.readFileSync(lookOf(id), 'utf8'))); else say(res, 404); return true; }
+    if (req.method !== 'PUT') { say(res, 405); return true; }
+    if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) { say(res, 403); return true; }
+    let body = ''; req.on('data', (c) => { body += c; if (body.length > 2e4) req.destroy(); });
+    req.on('end', () => {
+      let d; try { d = JSON.parse(body); } catch { say(res, 400); return; } const name = named(d?.name), to = path.join(shelf, id + '.js'); if (!name || slugOf(name) !== id || typeof d.look !== 'object') { say(res, 400); return; }
+      const src = file(name, d.look), was = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null; if (was != null && was !== src && !u.searchParams.has('replace')) { say(res, 409); return; }
+      if (was != null && was !== src && !was.includes(MARK)) fs.copyFileSync(to, path.join(shelf, `${id}.before-maker.bak`));                       // sculpted by hand: kept beside the new one
+      fs.mkdirSync(shelf, { recursive: true }); fs.writeFileSync(to, src); fs.writeFileSync(lookOf(id), JSON.stringify({ name, look: tidy(d.look) })); say(res, 200, { id }); console.log(`${name} is on the shelf: ${to}`);
+      fs.mkdirSync(path.join(tmp, 'cast'), { recursive: true }); fs.copyFileSync(to, path.join(tmp, 'cast', id + '.js'));                             // and their picture, while the page plays on
+      execFile(process.execPath, [fileURLToPath(import.meta.url), 'show', tmp, id], (e) => { const pic = path.join(tmp, 'frames', `cast-${id}.jpg`); if (!e && fs.existsSync(pic)) { fs.copyFileSync(pic, path.join(shelf, id + '.jpg')); console.log('saved ' + path.join(shelf, id + '.jpg')); } });
+    });
+    return true;
+  };
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { clear(); process.exit(0); });
+  const want = Number(rest[0] || process.env.PORT || 5190); let done = null; for (let p = want; !done; p++) try { done = await serve(tmp, p, { also }); } catch (e) { if (e.code !== 'EADDRINUSE' || p > want + 20) { clear(); stop(e.message, 1); } }
+  console.log(`character maker on http://localhost:${done.port}   (Ctrl+C to stop)`);
+} else stop('usage: node cast.mjs new | save | show | add <project> <name>, list, or make');

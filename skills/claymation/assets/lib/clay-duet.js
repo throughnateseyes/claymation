@@ -12,6 +12,7 @@
 import { THREE, lerp, smooth, clamp01 } from './claykit.js';
 import { snap } from './clay-acting.js';
 import { spot, middle, route } from './clay-body.js';
+import { contact, grasp, surface, palmAt, shape } from './clay-grip.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const who = (p, fn) => { if (!p?.joints || !p.reach) throw new Error(`clay-duet: ${fn} needs two people made with person()`); return p; };
@@ -42,12 +43,12 @@ export function arrive(a, b, how, from, { side = 1 } = {}) {
 const LEAD = 0.35, BOTH = 0.25;                                              // seconds a hand takes to get there; seconds both hold on at a handover
 const quick = { move: LEAD, back: 0, over: 0 };
 const halfOf = (ob) => middle(ob).half * ob.getWorldScale(V()).x;
-// Where a hand holds a thing whose middle is at c: on the side nearest its own shoulder, or one hand on each side.
-const gripAt = (p, i, c, half, both) => (both ? c.clone().addScaledVector(inBody(p, 1, 0, 0).sub(inBody(p, 0, 0, 0)).normalize(), p.joints[i].side * (half + 0.03 * p.size)) : c.clone().addScaledVector(flat(shoulder(p, i).sub(c)), half + 0.035 * p.size));
+const note = (p, k, miss) => { if (k > 0.98 && miss > 0.02) p.userData.short = Math.max(p.userData.short ?? 0, miss); };
 
 // pass(t, thing, steps): the whole journey of one thing through several hands.
 //   { who, at, hand, hold }   who has it from second `at`. No `at` on the first: they are holding it when the film starts.
 //                             hand: 0, 1, or 'both' (a big box, a baby). Left out: the one nearer. hold: [side, height, front] from the body, as in take().
+//                             by: [x, y, z] on the thing, in its own space, where they hold it: a handle, the tail of a bow.
 //   { at, to }                put down at `to` (in the space the thing lives in) by second `at`. The next step can pick it up again.
 // The giver looks at the face they give it to, the taker at the thing: eyes: false leaves their heads to you.
 export function pass(t, ob, steps, { eyes = true } = {}) {
@@ -81,10 +82,11 @@ export function pass(t, ob, steps, { eyes = true } = {}) {
       look(b, c, snap(t, T - 0.5, quick) * (1 - snap(t, T + 0.75, quick))); look(b, a, snap(t, T + 0.75, quick) * (1 - smooth(T + 1.6, T + 2, t)));
     }
   }
-  for (const [s, k] of hands) for (const i of s.both ? [0, 1] : [s.hand]) s.p.reach(gripAt(s.p, i, c, half, s.both), k, i);
-  if (owner && t >= (owner.at ?? -Infinity) && hands.length === 1 && !owner.both && hands[0][1] > 0.999) {                                    // one hand has it: it sits in the palm, whatever the arm did
-    const p = owner.p, g = gripAt(p, owner.hand, c, half).sub(c), j = p.joints[owner.hand]; p.updateWorldMatrix(true, true); c.copy(j.el.localToWorld(V(0, -j.l2, 0))).sub(g);
-  }
+  const putAt = () => { ob.position.copy(par.worldToLocal(c.clone().sub(off))); ob.updateWorldMatrix(true, true); }; putAt();
+  const lay = (s, k, i) => { const on = contact(s.p, i, ob, { from: 'side', by: s.by, both: s.both }); note(s.p, k, grasp(s.p, i, on, k, { thing: ob, shape: s.shape })); return on; };
+  if (owner && hands.length === 1 && !owner.both && hands[0][1] > 0.999) {   // one hand has it: it sits in the palm, whatever the arm did
+    const on = lay(owner, 1, owner.hand); c.add(palmAt(owner.p, owner.hand).p.sub(on.p));
+  } else for (const [s, k] of hands) for (const i of s.both ? [0, 1] : [s.hand]) lay(s, k, i);
   ob.position.copy(par.worldToLocal(c.sub(off))); return owner?.who ?? null;
 }
 
@@ -107,7 +109,13 @@ export function hug(a, b, k, { feel = true, side: turn = 1 } = {}) {
     const qb = inBody(q, 0, 0, 0), h = low ? (p === big ? small.size * 0.56 : small.size * 0.7) : high * Math.min(p.size, q.size);
     for (const i of [0, 1]) {
       const s = V(Math.cos(own), 0, -Math.sin(own)).multiplyScalar(p.joints[i].side), out = Math.sign(s.dot(side)) || 1;
-      p.reach(V(qb.x, base + h + (i ? 0.03 : -0.03) * p.size, qb.z).addScaledVector(side, out * (r + 0.035 * p.size)).addScaledVector(d, 0.06 * q.size), clamp01(k), i);
+      const at = V(qb.x, base + h + (i ? 0.03 : -0.03) * p.size, qb.z).addScaledVector(d, 0.05 * q.size), way = side.clone().multiplyScalar(out).addScaledVector(d, low && p === small ? -0.45 : 0.25).normalize();   // short arms reach the near side of a big coat, long ones go round
+      const from = shoulder(p, i), arm = (p.joints[i].l1 + p.joints[i].l2) * p.size * 0.97; let on;
+      for (const back of low ? [0] : [0, 0.08, 0.16, 0.24, 0.32]) {                       // flat on the coat, as far round it as this arm goes: somebody your own size you hold by the sides
+        const c = at.clone().addScaledVector(d, -back * q.size); on = (q.torso && surface(q.torso, c.clone().addScaledVector(way, 1.5 * q.size), c)) ?? { p: c.addScaledVector(way, r), n: way.clone() };
+        if (on.p.distanceTo(from) < arm) break;
+      }
+      grasp(p, i, on, clamp01(k), { thing: q.torso, shape: 0.35 });
     }
     p.userData.short = 0;                                                   // arms round a wide coat never quite meet: that is a hug, not a miss
   }
@@ -124,7 +132,7 @@ export function highFive(t, a, b, at = 1, { hand = 0 } = {}) {
   pair.forEach(([p, i, q], n) => {
     p.watch(q, k); if (u >= 0 && u < 0.18) p.strike({ squash: 0.07 });
     const back = flat(sh[n].clone().sub(m)), raised = sh[n].clone().add(V(0, 0.34 * p.size, 0)).addScaledVector(back, 0.02);
-    p.reach(raised.lerp(m.clone().addScaledVector(back, (0.035 + spring) * p.size), hit), k, i);
+    p.reach(raised.lerp(m.clone().addScaledVector(back, (0.004 + spring) * p.size), hit), k, i, { palm: back.clone().negate(), shape: 'open' });
   });
   return u >= 0;
 }
@@ -134,13 +142,13 @@ export function holdHands(a, b, k = 1, { t = null, swing = 0.05 } = {}) {
   const A = rootAt(a), B = rootAt(b), ia = shoulder(a, 1).distanceTo(B) < shoulder(a, 0).distanceTo(B) ? 1 : 0, ib = shoulder(b, 1).distanceTo(A) < shoulder(b, 0).distanceTo(A) ? 1 : 0;
   const sa = shoulder(a, ia), sb = shoulder(b, ib), m = sa.clone().lerp(sb, 0.5); m.y = (sa.y + sb.y) / 2 - 0.29 * Math.min(a.size, b.size);
   const fwd = V(Math.sin(a.rotation.y), 0, Math.cos(a.rotation.y)); m.addScaledVector(fwd, 0.05 * mean(a, b) + (t == null ? 0 : Math.sin(t * Math.PI * 2 / 1.1) * swing * mean(a, b)));
-  const gap = flat(sb.clone().sub(sa)); a.reach(m.clone().addScaledVector(gap, -0.035 * a.size), k, ia); b.reach(m.clone().addScaledVector(gap, 0.035 * b.size), k, ib);
+  const gap = flat(sb.clone().sub(sa)); a.reach(m.clone().addScaledVector(gap, -0.035 * a.size), k, ia, { shape: 'cup' }); b.reach(m.clone().addScaledVector(gap, 0.035 * b.size), k, ib, { shape: 'cup' });
 }
 // pat(t, a, b, k): a's near hand goes to b's near shoulder and pats it, on twos. Side by side or face to face.
 export function pat(t, a, b, k = 1, { taps = true } = {}) {
   who(a, 'pat'); who(b, 'pat'); if (k <= 0) return;
   const B = rootAt(b), i = shoulder(a, 1).distanceTo(B) < shoulder(a, 0).distanceTo(B) ? 1 : 0, A = rootAt(a), j = shoulder(b, 1).distanceTo(A) < shoulder(b, 0).distanceTo(A) ? 1 : 0;
-  const on = shoulder(b, j).add(V(0, 0.09 * b.size + (taps && Math.floor(t * 6) % 2 ? 0.05 : 0) * a.size, 0)); a.watch(b, k); a.reach(on, k, i);
+  const on = shoulder(b, j).add(V(0, 0.09 * b.size + (taps && Math.floor(t * 6) % 2 ? 0.05 : 0) * a.size, 0)); a.watch(b, k); a.reach(on, k, i, { palm: [0, -1, 0], shape: 0.5 });
 }
 // stroke(t, who, animal, k): crouch and stroke a cat or a dog, who shuts its eyes and pushes back. Stand them with place(pet, who, 'stroke').
 export function stroke(t, p, pet, k = 1, { hand = null } = {}) {
@@ -149,7 +157,7 @@ export function stroke(t, p, pet, k = 1, { hand = null } = {}) {
   const low = clamp01((0.75 * p.size - (H.y - P0.y)) / (0.5 * p.size)); p.body.position.y -= 0.15 * low * kk; p.strike({ lean: 0.55 * low * kk }); p.watch(pet, kk);
   pet.head.rotation.x -= 0.12 * kk + w * 0.05 * kk; pet.head.rotation.z += 0.14 * kk; if (k > 0.6) pet.face.act({ lids: 'shut', mouth: 'grin' });
   pet.updateWorldMatrix(true, true); const c = pet.head.getWorldPosition(V()), back = V(-Math.sin(pet.rotation.y), 0, -Math.cos(pet.rotation.y));
-  const top = V(c.x, c.y + 0.15 * (pet.size ?? 1) + 0.03 * p.size, c.z).addScaledVector(back, (0.02 + w * 0.05) * (pet.size ?? 1)); p.reach(top, kk, i);
+  const top = V(c.x, c.y + 0.15 * (pet.size ?? 1) + 0.03 * p.size, c.z).addScaledVector(back, (0.02 + w * 0.05) * (pet.size ?? 1)); p.reach(top, kk, i, { palm: [0, -1, 0], shape: 0.55 });
 }
 
 /* ---------- carrying something big between them ---------- */
@@ -163,15 +171,25 @@ function plan(a, b, ob, path) {
   ob.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(ob), s = box.getSize(V()), d0 = pts.length > 1 ? Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) : (s.x > s.z ? Math.PI / 2 : 0);
   const long = (Math.abs(Math.sin(d0)) * s.x + Math.abs(Math.cos(d0)) * s.z) / 2, wide = (Math.abs(Math.cos(d0)) * s.x + Math.abs(Math.sin(d0)) * s.z) / 2, tall = s.y;
   const R = pts.length > 1 ? route(pts) : null, end = pts[pts.length - 1], d1 = R ? R.at(R.len).yaw : d0;
-  const gap = (p) => long + 0.33 * p.size, ends = (p, sgn) => (R ? Array.from({ length: 17 }, (_, i) => { const h = R.at(R.len * i / 16); return [h.p.x + Math.sin(h.yaw) * sgn * gap(p), 0, h.p.z + Math.cos(h.yaw) * sgn * gap(p)]; }) : [[at[0] + Math.sin(d0) * sgn * gap(p), 0, at[1] + Math.cos(d0) * sgn * gap(p)]]);
-  const y = box.min.y; c = { key, lies, d0, d1, long, wide, tall, R, end, a: ends(a, -1).map((q) => [q[0], y, q[2]]), b: ends(b, 1).map((q) => [q[0], y, q[2]]), turn0: ob.rotation.y, y };
+  // how each of them can hold their end: slim enough to clasp between two hands, or both hands under the edge of it
+  const D0 = V(Math.sin(d0), 0, Math.cos(d0)), S0 = V(D0.z, 0, -D0.x), C0 = box.getCenter(V()), reach = wide + tall + 1;
+  const hold = (p, sgn) => {
+    const inn = 0.1 * p.size, at = C0.clone().addScaledVector(D0, sgn * (long - inn)), l = surface(ob, at.clone().addScaledVector(S0, reach), at), slim = l && Math.abs(l.p.clone().sub(at).dot(S0)) < 0.16 * p.size;
+    const ways = [1, -1].map((q) => (slim ? { at: at.clone().addScaledVector(D0, sgn * (q > 0 ? 0.02 : -0.02) * p.size), from: S0.clone().multiplyScalar(q).add(V(0, -0.55, 0)).normalize(), q }
+      : { at: C0.clone().addScaledVector(D0, sgn * (long - 0.05 * p.size)).addScaledVector(S0, q * Math.min(wide * 0.8, 0.17 * p.size)), from: V(0, -1, 0), q }));
+    const on = ways.map((w) => { const h = surface(ob, w.at.clone().addScaledVector(w.from, reach), w.at) ?? { p: w.at, n: w.from }; return { q: w.q, p: ob.worldToLocal(h.p.clone()), n: h.n.clone().transformDirection(ob.matrixWorld.clone().invert()), y: h.p.y }; });
+    return { on, slim, y: (on[0].y + on[1].y) / 2, gap: (slim ? 0.25 : 0.3) * p.size };
+  };
+  const ha = hold(a, -1), hb = hold(b, 1);
+  const gap = (p) => long + (p === a ? ha : hb).gap, ends = (p, sgn) => (R ? Array.from({ length: 17 }, (_, i) => { const h = R.at(R.len * i / 16); return [h.p.x + Math.sin(h.yaw) * sgn * gap(p), 0, h.p.z + Math.cos(h.yaw) * sgn * gap(p)]; }) : [[at[0] + Math.sin(d0) * sgn * gap(p), 0, at[1] + Math.cos(d0) * sgn * gap(p)]]);
+  const y = box.min.y; c = { key, lies, d0, d1, long, wide, tall, R, end, a: ends(a, -1).map((q) => [q[0], y, q[2]]), b: ends(b, 1).map((q) => [q[0], y, q[2]]), q0: ob.quaternion.clone(), mid: C0.y - ob.getWorldPosition(V()).y, ha, hb, y };
   const even = (q) => { const far = [0]; for (let i = 1; i < q.length; i++) far.push(far[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][2] - q[i - 1][2])); const all = far[far.length - 1] || 1; return (u) => { const x = u * (q.length - 1), i = Math.min(q.length - 2, Math.floor(x)); return i < 0 ? 0 : lerp(far[i], far[i + 1], x - i) / all; }; };   // round a bend the outer one walks faster, so the two stay the same distance apart
   c.ga = even(c.a); c.gb = even(c.b); carried.set(ob, c); return c;
 }
 export function carrySpots(a, b, ob, path) { const c = plan(who(a, 'carry'), who(b, 'carry'), ob, path); return { a: { at: c.a[0], yaw: c.d0 }, b: { at: c.b[0], yaw: c.d0 + Math.PI } }; }
-export function carry(t, a, b, ob, { path = null, at = 1, until = 5, height = 0.46, walk = [at + 0.9, until - 0.9] } = {}) {
+export function carry(t, a, b, ob, { path = null, at = 1, until = 5, height = 0.56, level = false, walk = [at + 0.9, until - 0.9] } = {}) {
   who(a, 'carry'); who(b, 'carry'); const c = plan(a, b, ob, path), o = { move: 0.45, back: 0, over: 0.05 };
-  if (t < at - 0.6) { ob.position.copy(c.lies); ob.rotation.y = c.turn0; return false; }
+  if (t < at - 0.6) { ob.position.copy(c.lies); ob.quaternion.copy(c.q0); return false; }
   const k = c.R ? clamp01((t - walk[0]) / (walk[1] - walk[0])) : 0;
   if (c.R) {                                                                // they face each other over it all the way, whatever the path does
     const pt = (q, g) => { const w = q.walkOn(q === a ? c.a : c.b, walk[0], walk[1]); return w.R.at(g(k) * w.R.len).p; }, pa = pt(a, c.ga), pb = pt(b, c.gb), yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
@@ -179,14 +197,20 @@ export function carry(t, a, b, ob, { path = null, at = 1, until = 5, height = 0.
   }
   const near = snap(t, at, o), up = snap(t, at + 0.55, o) * (1 - snap(t, until, o)), away = snap(t, until + 0.5, o), on = near * (1 - away), crouch = on * (1 - up);
   const A = rootAt(a), B = rootAt(b), dir = flat(B.clone().sub(A));
-  const M = c.R ? A.clone().lerp(B, (c.long + 0.33 * a.size) / (2 * c.long + 0.33 * (a.size + b.size))) : V(c.lies.x, 0, c.lies.z), carrying = t >= at;
-  if (carrying && c.R) { ob.position.x = M.x; ob.position.z = M.z; ob.rotation.y = c.turn0 + Math.atan2(dir.x, dir.z) - c.d0; if (t >= until && k >= 1) { ob.position.x = c.end[0]; ob.position.z = c.end[1]; } }
-  else { ob.position.x = c.lies.x; ob.position.z = c.lies.z; ob.rotation.y = c.turn0; }
-  const lift = Math.max(0, height * Math.min(a.size, b.size) * 1.05 - Math.min(c.tall * 0.35, 0.2)); ob.position.y = c.lies.y + lift * up;
-  const grip = ob.position.y + Math.min(c.tall * 0.35, 0.2), side = V(dir.z, 0, -dir.x), hw = Math.min(c.wide * 0.8, 0.19 * mean(a, b)), P = ob.position;
-  for (const [p, sgn] of [[a, -1], [b, 1]]) {
-    p.body.position.y -= 0.17 * crouch; p.strike({ lean: 0.5 * crouch - 0.08 * up }); p.watch(crouch > up ? ob : p === a ? b : a, on * 0.9);
-    for (const i of [0, 1]) { const s = V(Math.cos(p.rotation.y), 0, -Math.sin(p.rotation.y)).multiplyScalar(p.joints[i].side), q = Math.sign(s.dot(side)) || 1; p.reach(V(P.x, grip, P.z).addScaledVector(dir, sgn * (c.long + 0.02)).addScaledVector(side, q * hw), clamp01(on), i); }
+  const M = c.R ? A.clone().lerp(B, (c.long + c.ha.gap) / (2 * c.long + c.ha.gap + c.hb.gap)) : V(c.lies.x, 0, c.lies.z), carrying = t >= at;
+  const put = V(c.lies.x, c.lies.y, c.lies.z), yaw = new THREE.Quaternion(), tip = new THREE.Quaternion(); if (carrying && c.R) { put.x = M.x; put.z = M.z; yaw.setFromAxisAngle(V(0, 1, 0), Math.atan2(dir.x, dir.z) - c.d0); if (t >= until && k >= 1) { put.x = c.end[0]; put.z = c.end[1]; } }
+  // each end goes to the height its own holder likes, so a small one's end rides lower. level: true keeps it flat (a cake)
+  // something tall is carried lower, on bent knees, so it does not hide the face behind it
+  const level0 = (p, h) => (h.slim ? height : Math.min(height, Math.max(0.36, 0.84 - (c.tall - (h.y - c.y)) / p.size))), hs = [[a, c.ha, A], [b, c.hb, B]].map(([p, h, at]) => Math.max(0, at.y + level0(p, h) * p.size - h.y)), rise = up * (hs[0] + hs[1]) / 2, tilt = level ? 0 : up * Math.max(-0.2, Math.min(0.2, Math.atan2(hs[1] - hs[0], 2 * c.long)));
+  tip.setFromAxisAngle(dir.clone().cross(V(0, 1, 0)).normalize(), tilt); ob.quaternion.copy(tip).multiply(yaw).multiply(c.q0);
+  ob.position.copy(put.add(V(0, c.mid + rise, 0)).sub(V(0, c.mid, 0).applyQuaternion(tip))); ob.updateWorldMatrix(true, true);
+  const side = V(dir.z, 0, -dir.x);
+  for (const [p, h] of [[a, c.ha], [b, c.hb]]) {
+    p.body.position.y -= 0.17 * crouch + Math.max(0, height - level0(p, h)) * 0.6 * up; p.strike({ lean: 0.5 * crouch + 0.03 * up }); p.watch(crouch > up ? ob : p === a ? b : a, on * 0.9);
+    for (const i of [0, 1]) {
+      const s = V(Math.cos(p.rotation.y), 0, -Math.sin(p.rotation.y)).multiplyScalar(p.joints[i].side), q = Math.sign(s.dot(side)) || 1, w = h.on.find((o) => o.q === q);
+      note(p, clamp01(on), grasp(p, i, { p: ob.localToWorld(w.p.clone()), n: w.n.clone().transformDirection(ob.matrixWorld) }, clamp01(on), { thing: ob }));
+    }
   }
   return up > 0;
 }

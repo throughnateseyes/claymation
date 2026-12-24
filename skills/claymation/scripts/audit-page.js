@@ -2,6 +2,7 @@
 //   __audit.blocked(W, H)    over the whole film: is the shot's subject hidden behind something nearer the lens?
 //   __audit.build(palette)   on the set: floating or sunk things, characters inside each other, parts too thin for clay, off colours
 //   __audit.direct(W, H)     each cut against stage.plan(): is the action seen, does it land, does anyone react, and a better camera if not
+//   __audit.hands()         over the whole film: does every hand that holds something really touch it? .draw: a close-up of each hold
 //   __audit.turn(names, W, H) each hand-made piece from four sides, then beside the kit's own person and dog
 // Every function leaves the scene, camera and renderer as it found them.
 (() => {
@@ -180,7 +181,7 @@
     }
     C.seek(t0); S.updateMatrixWorld(true);
     for (const f of flags.values()) if (f.n === times.length) out.push(`${say(f.o)}: ${f.text}`);
-    S.traverse((o) => { if (o.userData.short > 0.05) out.push(`${say(o)}: a hand stops ${r2(o.userData.short)} short of what it reaches for. Stand them closer, or lean them in`); });   // clay-props.js notes it as the film plays
+    S.traverse((o) => { if (o.userData.short > 0.05 && !o.gaps) out.push(`${say(o)}: a hand stops ${r2(o.userData.short)} short of what it reaches for. Stand them closer, or lean them in`); });   // clay-props.js notes it as the film plays
     // thin parts and colours, from the lumps every model keeps
     const thumb = C.options.thumb, limit = thumb * 0.03, thin = new Map(), cols = new Map(), ws = new T.Vector3();
     const add = (hex, w, o, soft) => { const k = '#' + new T.Color(hex).getHexString(); const c = cols.get(k) ?? { w: 0, o, soft: true }; c.w += w; c.soft &&= soft; cols.set(k, c); };   // soft: only on cotton (snow, cloud, fog), which may be white
@@ -396,6 +397,37 @@
     C.seek(t0); return { d, rows, general, w: cv.width, h: cv.height };
   }
 
-  window.__audit = { blocked, build, away, turn, direct };
+  /* ---------- hands: every hold in the film, measured and photographed ---------- */
+  // Every sixth of a second, how far each palm is from the clay it should be on (person().gaps(), clay-grip.js). A hold that is off by more than half a finger is noted.
+  function hands({ draw = false, max = 12 } = {}) {
+    const t0 = C.t, people = [], holds = new Map(), D = C.duration; S.traverse((o) => { if (o.gaps && !skip(o)) people.push(o); });
+    for (let n = 0; n <= Math.floor(D * 6 - 0.5); n++) {
+      const t = n / 6 + 0.02; C.seek(t);
+      for (const p of people) if (shown(p)) for (const { hand, thing, gap } of p.gaps()) if (shown(thing)) {                      // a bun that is eaten is not held any more
+        const key = p.uuid + '|' + thing.uuid, h = holds.get(key) ?? holds.set(key, { p, thing, times: [], bad: [] }).get(key); if (h.times.at(-1) !== t) h.times.push(t);
+        const off = Math.abs(gap) / p.size; if (off > 0.045) h.bad.push({ t, hand, gap });
+      }
+    }
+    const nameOf = (o) => { for (let q = o; q && q !== S; q = q.parent) if (q.name) return q.name; return say(o); }, list = [...holds.values()].sort((a, b) => a.times[0] - b.times[0]);
+    const notes = list.filter((h) => h.bad.length).map((h) => { const w = h.bad.reduce((a, b) => (Math.abs(b.gap) > Math.abs(a.gap) ? b : a)), a = h.bad[0].t, z = h.bad.at(-1).t;
+      return `${nameOf(h.p)}'s hand is ${r2(Math.abs(w.gap))} ${w.gap > 0 ? 'short of' : 'inside'} ${nameOf(h.thing)} ${z - a > 0.2 ? `between ${r1(a)} and ${r1(z)} s` : `at ${r1(a)} s`}. Stand them closer, lean them in, or give it a place to hold: by, high, from`; });
+    const rows = list.map((h) => ({ who: nameOf(h.p), thing: nameOf(h.thing), from: r1(h.times[0]), to: r1(h.times.at(-1)), ok: !h.bad.length }));
+    if (!draw || !list.length) { C.seek(t0); return { notes, rows }; }
+    const pics = list.slice(0, max), w = 520, hh = 400, cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(pics.length * 2) / 2) * 2)), cv = document.createElement('canvas'), g = cv.getContext('2d'), cam = new T.PerspectiveCamera(30, w / hh, 0.05, 200);
+    cv.width = cols * w; cv.height = Math.ceil(pics.length * 2 / cols) * hh; g.font = '600 18px system-ui, sans-serif'; g.textBaseline = 'middle';
+    pics.forEach((h, i) => {
+      const t = h.bad.length ? h.bad[Math.floor(h.bad.length / 2)].t : h.times[Math.floor(h.times.length / 2)]; C.use(C.hasFilm ? 'film' : Object.keys(C.shots)[0]); C.seek(t);
+      const at = new T.Vector3(...h.p.handAt(0)).lerp(new T.Vector3(...h.p.handAt(1)), 0.5), one = h.p.gaps().filter((q) => q.thing === h.thing); if (one.length === 1) at.set(...h.p.handAt(one[0].hand));
+      const d = C.camera.position.clone().sub(at), yaw = Math.atan2(d.x, d.z), far = 2.1 * h.p.size;
+      [[yaw, 0.16], [yaw + 1.1, 0.6]].forEach(([y, e], k) => {                                 // from where the film stands, and from round the side and above
+        cam.position.set(at.x + Math.sin(y) * Math.cos(e) * far, at.y + Math.sin(e) * far, at.z + Math.cos(y) * Math.cos(e) * far); cam.lookAt(at); cam.updateMatrixWorld(); R.setRenderTarget(null); R.render(S, cam);
+        const n = i * 2 + k, x = (n % cols) * w, yy = Math.floor(n / cols) * hh, c = R.domElement, cw = Math.min(c.width, c.height * w / hh), ch = cw * hh / w; g.drawImage(c, (c.width - cw) / 2, (c.height - ch) / 2, cw, ch, x, yy, w, hh);
+        const tag = `${nameOf(h.p)} · ${nameOf(h.thing)}  ${r1(t)}s${h.bad.length ? '  FIX' : ''}`; g.fillStyle = h.bad.length ? '#b3261e' : 'rgba(30,20,40,.78)'; g.fillRect(x + 6, yy + 6, g.measureText(tag).width + 16, 28); g.fillStyle = '#fff0dc'; g.fillText(tag, x + 14, yy + 21);
+      });
+    });
+    const url = cv.toDataURL('image/jpeg', 0.84); C.seek(t0); return { notes, rows, d: url, more: list.length - pics.length };
+  }
+
+  window.__audit = { blocked, build, away, turn, direct, hands };
   return true;
 })()

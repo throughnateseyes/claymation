@@ -117,6 +117,16 @@ node <this skill>/scripts/new.mjs my-scene --from market-street   # or city-bloc
 node <this skill>/scripts/palette.mjs photo1.jpg photo2.jpg        # if there are reference photos: clay hexes with roles
 ```
 
+A small moment between two characters (a birthday, a new pet, a friend cheering someone up)? Start from a finished film and change it, which is
+quicker and better than an empty stage:
+
+```
+node <this skill>/scripts/new.mjs my-scene --story birthday        # or new-pet, cheer-up: 17 to 18 s, planned, lit, voiced and checked in both shapes
+```
+
+Who is in it, what they say and the colours are in one block at the top of its `scene.js`. Swap in somebody from the shelf, then make it this brief's own:
+another room, another present, another ending. Run `direct` and `hands` again after changing sizes or places.
+
 This copies the kit, a page and a worked `scene.js` to edit. Leave `lib/` and `index.html` alone.
 
 Read `references/props.md` before sculpting anything: about 40 ready clay props (trees, houses, shops, stalls, lamps,
@@ -161,18 +171,23 @@ and films.
   A film that opens or ends on `bts` is what makes people believe it was made by hand. See `references/tabletop.md`.
 - **People who do things.** `person({ hat: 'bobble', scarf })` (knitted), then `throwAt`, `duck`, `lift`, `hold` and
   `toss()`: see Acting in `references/props.md`. Snow, a snowman and gifts are props too.
-- **Hands and eyes.** `kid.take(t, mug, { at, until })` picks a thing up and puts it down, `reach` touches, `watch` looks, `walkTo` arrives.
+- **Hands and eyes.** Hands find the real surface and close on it: give them the thing, never a point near it. `kid.take(t, mug, { at, until })` picks a thing up and puts it down, `reach` touches, `watch` looks, `walkTo` arrives.
   Use them instead of arm angles, and have bystanders `watch` whoever acts: see "Reach, take, look, arrive" in `references/props.md`.
 - **Two people, one thing.** `pass` (hand it over), `hug`, `highFive`, `holdHands`, `carry` in `lib/clay-duet.js`; `place` and `arrive` stand people where they can
   reach each other. See "Two people, one thing" in `references/props.md`.
 - **Characters worth keeping.** `node <this skill>/scripts/cast.mjs list` shows who the user has saved: use them when the brief names them. Build a new lead in its own
-  `cast/<name>.js`, and offer to save it when they like it. Give each lead a `gait` and two `habits`.
+  `cast/<name>.js`, and offer to save it when they like it. If the user wants to design one themselves, start `cast.mjs make` in the background and give
+  them its link: face, clothes, walk and voice on a page, then Save. Give each lead a `gait` and two `habits`.
 - **Marks.** Footprints as each foot lands, bites out of a bun, a dent in a cushion: `lib/clay-marks.js`.
 - **Pose to pose.** Anyone who acts holds a pose, then gets to the next in a few frames. Write the poses as a list
   with `beats()` from `lib/clay-acting.js` and apply them with `person.strike()`; never ease a character from one
   value to another with `smooth()` or `wave()`, which looks computer-made. See Acting in `references/props.md`.
 - **Faces.** Mouths, brows and lids are swapped like a puppet's: `p.face.act({ feel: 'worried' })`, and
+  `react(kid, t, 5, 'awe')` moves the whole body with it. Fifteen feelings; people near a speaker listen by themselves.
   `mouth: talk(t - 2, 'So this is Paris!')` moves the mouth to the words. See Faces in `references/props.md`.
+- **Voices.** `stage.say(kid, 2.5, '*giggle* Is that for me?', { feel: 'delighted' })` speaks in babble, with the mouth and the nods. At most one short
+  line a cut. See Speaking aloud in `references/props.md`; voices and noises are in `references/sound.md`. Never ask the user for recordings.
+- **Loose ends.** Braids, scarf ends, bobbles and dog ears swing by themselves. Give a lead one, and moments where they stop short.
 - **Other materials.** Real puppet sets are not all clay. Felt, wool, wire, paper, card and cloth are in
   `lib/clay-craft.js`: a felt hat or a paper flag beside the clay makes both look more real. Two or three pieces a scene.
 - **Not everyone bald, not everyone alike.** Choose `style` (hair) and `skin` for each person separately. Never cycle two
@@ -194,7 +209,7 @@ and films.
 
 `assets/examples/san-francisco.js` (a real city), `night-market.js` (a night scene with a character who acts) and
 `christmas-square.js` (snow, people who throw, carry and build, physics, clips cut for vertical and wide) are
-20 to 30 KB each, and `snow-day.js` (two people acting together, a planned and checked film) is 9 KB: search them for a technique, do not read them whole, do not copy them.
+20 to 30 KB each, and `snow-day.js` and `the-tree.js` (two people acting together, planned and checked films, the second with voices) are 9 to 16 KB: search them for a technique, do not read them whole, do not copy them.
 
 ### 6. Judge it
 
@@ -205,6 +220,7 @@ node <this skill>/scripts/capture.mjs my-scene sheet --size reel      # if it wi
 node <this skill>/scripts/capture.mjs my-scene motion=1,5.7 --shot fight   # to judge movement: every clay frame of 1 second from 5.7 s, side by side
 node <this skill>/scripts/capture.mjs my-scene compare=refs/a.jpg@wide     # with photos: each photo beside its shot (references/photos.md)
 node <this skill>/scripts/capture.mjs my-scene turnaround                  # each piece you sculpted, from four sides and beside the kit's person and dog
+node <this skill>/scripts/capture.mjs my-scene hands                       # anyone holding or touching anything: a close-up of every hold. Always look at it before a final render
 node <this skill>/scripts/capture.mjs my-scene direct --size reel            # a film with people: every cut held to its plan, with a better camera where one is needed (below)
 node <this skill>/scripts/capture.mjs my-scene review                      # a second opinion from someone who has not seen the scene (below)
 ```
@@ -312,7 +328,7 @@ the capture script film any moment exactly. Use `rng(seed)` for randomness while
 | `references/props.md` | Always, before sculpting: the ready-made props and their options, faces and talking, felt, wool, paper and wire |
 | `references/sculpting.md` | Building the hero or anything no prop covers: lump types, recipes, crowds, speed |
 | `references/tabletop.md` | Putting the set on a real desk: bases, surfaces, backdrops, the `bts` shot |
-| `references/sound.md` | Adding ambience, cues or music |
+| `references/sound.md` | Adding voices, ambience, cues or music |
 | `references/places.md` | A real city, landmark or address, or anything "to scale" |
 | `references/motion-and-film.md` | Characters, cameras, films, vertical video, physics |
 | `references/directing.md` | Any film where someone does something: planning the cuts, `direct`, fixing what it finds |

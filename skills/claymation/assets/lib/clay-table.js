@@ -309,7 +309,7 @@ export function tabletop(stage, opts = {}) {
       glow(new THREE.PlaneGeometry(ww, wh * 0.28, 1, 1), { at: [wx, wy0 + wh * 0.14, wallZ + 3] }, (M) => M.ground);
       for (const [w, h, x, y] of [[ww + 80, 60, 0, -30], [ww + 80, 50, 0, wh + 25], [60, wh, -ww / 2 - 10, wh / 2], [60, wh, ww / 2 + 10, wh / 2], [36, wh, 0, wh / 2], [ww, 36, 0, wh * 0.55]])
         add('room', new THREE.BoxGeometry(w, h, 50), { uv: FLAT, at: [wx + x, wy0 + y, wallZ + 20], color: '#c9c2b6' });
-      add('room', new THREE.BoxGeometry(ww + 160, 30, 140), { uv: FLAT, at: [wx, wy0 - 60, wallZ + 70], color: '#c4bcae' });
+      const sill = o.backdrop === 'sky' ? 46 : 140; add('room', new THREE.BoxGeometry(ww + 160, 30, sill), { uv: FLAT, at: [wx, wy0 - 60, wallZ + sill / 2], color: '#c4bcae' });   // a deep sill pokes through the painted sky
       add('room', new THREE.BoxGeometry(420, wh + 300, 40), { uv: FLAT, at: [wx + keyX * (ww / 2 + 260), wy0 + wh / 2 + 80, wallZ + 60], color: '#a8927a' });   // a curtain
       // shelves with books, a jar and a plant on the other side
       const sx = deskX - keyX * (o.backdrop === 'sky' ? HW * 1.3 + 700 : Math.max(HW * 0.9, 700)), books = ['#7d4f4a', '#4f6b7d', '#c9a45a', '#6f7d4f', '#a8665a', '#3f4b5f', '#d8c6a5', '#8a5f7d'];
@@ -331,7 +331,7 @@ export function tabletop(stage, opts = {}) {
   const setTop = content.max.y, midY = top + (setTop - top) * 0.32, bw = round ? rad : Math.max(hx, hz);
   let skyShell = null;
   if (o.backdrop === 'sky') {                      // a painted sky shell standing on the desk behind the set: low shots look up into sky, the pull-back shows the shell in the room
-    const sh = (setTop - top) / k, Rx = HW * 1.3 + 160, Rz = HD + backD - 40, Ry = Math.max(sh * 1.8 + 200, 1.5 * (HD + front), Rx), g = new THREE.SphereGeometry(1, 36, 14, -0.3, Math.PI + 0.6, 0, Math.PI / 2);
+    const sh = (setTop - top) / k, Rx = HW * 1.3 + 160, Rz = HD + backD - 40, Ry = Math.max(sh * 1.8 + 200, 1.5 * (HD + front), Rx), g = new THREE.SphereGeometry(1, 36, 72, -0.3, Math.PI + 0.6, 0, Math.PI / 2);
     const ny = Float32Array.from({ length: g.attributes.position.count }, (_, i) => g.attributes.position.getY(i));   // how high each point is, as seen from the middle of the set
     g.scale(Rx, Ry, -Rz); g.translate(0, 0.5, 0); { const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); } /* normals face the set, or the soft-shadow pass reads the shell as fully shaded */ g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ny.length * 3), 3));
     skyShell = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));   // an unlit painted card

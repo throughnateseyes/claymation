@@ -46,3 +46,23 @@ percent so a whole number of bars fills the film: that is what makes it loop wit
 - Mix: ambience 0.3 to 0.6, music 0.3 to 0.5, cues 1. A limiter keeps peaks under -1 dBFS.
 - Put cues on story beats (a landing, a drip, a door): 2 to 6 per film is plenty.
 - `stage.record({ sound: false })` films it silent. A scene that never calls `stage.sound` exports exactly as before.
+
+## Voices
+
+`stage.say(who, at, line, { feel, voice, style, seconds, level, pan })` makes someone speak in babble: a made-up language with a real tune in it, so
+a question rises and a cross line growls. It is worked out from the line's own mouths, so lips and voice agree. No recordings and no services.
+How to use it with acting: "Speaking aloud" in `references/props.md`.
+
+| | |
+|---|---|
+| `voice` | `tiny` `kid` `grown` `deep` `old` `giant`, `dog` `cat` `bird`, or numbers: `{ like: 'kid', pitch: 360, size, lilt, pace, breath, tremor, rasp }` |
+| `style` | `babble` (syllables, the default), `blips` (one short note a syllable), `mumble` (through a scarf). One style for everybody in a film |
+| `feel` | any `feel` from Faces in `props.md`, which shows on the face too, and `whisper` |
+| noises, in the line | `*giggle*` `*chuckle*` `*gasp*` `*sigh*` `*yawn*` `*hmm*` `*mmm*` `*ooh*` `*aww*` `*oops*` `*ow*` `*yay*` `*sniff*` `*shiver*` `*yum*` `*snore*` |
+| animal noises | `*woof*` `*whine*` `*growl*` `*pant*` `*meow*` `*trill*` `*tweet*` |
+
+- **Few and short.** Babble charms for a line or two and tires after that: at most one line a cut, under 2.5 seconds. Often a noise says it.
+- Leave 0.2 to 0.4 seconds between two speakers. `check` says when two talk at once or the film ends in the middle of a line.
+- Music drops by half under a line by itself. Keep `cue`s off the words.
+- A `clip` with lines in it also writes an `.srt` beside the MP4, for subtitles in any editor. Offer them: the words are half the joke.
+- `--silent` leaves the voices out as well; the mouths still move.

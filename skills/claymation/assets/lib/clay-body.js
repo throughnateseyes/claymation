@@ -7,14 +7,14 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), V = () => new THREE.Vect
 const n = V(), e = V(), u = V(), f = V(), X = V(), Y = V(), Z = V(), D = V(), F = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), BOX = new THREE.Box3();
 
 /* ---------- where something is ---------- */
-// The middle of an object in its own space, and half its width there. Measured once: a crowd of kids looking at one mug costs nothing.
+// The middle of an object in its own space, half its width there, and how tall it is. Measured once: a crowd of kids looking at one mug costs nothing.
 const middles = new WeakMap();
 export function middle(ob) {
   let m = middles.get(ob);
   if (!m) {
     ob.updateWorldMatrix(true, true); BOX.setFromObject(ob);
-    if (BOX.isEmpty()) m = { at: V(), half: 0 };
-    else { const s = BOX.getSize(V()), k = ob.getWorldScale(V()).x || 1; m = { at: ob.worldToLocal(BOX.getCenter(V())), half: Math.min(s.x, s.z) / 2 / k }; }
+    if (BOX.isEmpty()) m = { at: V(), half: 0, tall: 0 };
+    else { const s = BOX.getSize(V()), k = ob.getWorldScale(V()).x || 1; m = { at: ob.worldToLocal(BOX.getCenter(V())), half: Math.min(s.x, s.z) / 2 / k, tall: s.y / k }; }
     middles.set(ob, m);
   }
   return m;

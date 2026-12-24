@@ -6,7 +6,7 @@ import { THREE, model, scatter, rng, clamp01, smoothNormals } from './claykit.js
 import { foot } from './clay-body.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const oval = (rx, rz, n = 12, pinch = 0) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, z = Math.cos(a); return [Math.sin(a) * rx * (1 - pinch * (z < 0 ? -z : 0)), 0.006, z * rz]; });
+const sole = (k = 1, y = 0.003, n = 16) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, z = Math.cos(a), waist = 1 - 0.3 * Math.exp(-(((z + 0.22) / 0.3) ** 2)) - (z < 0 ? 0.14 * -z : 0); return [Math.sin(a) * 0.082 * k * waist, y, z * 0.128 * (1 + (k - 1) * 0.7)]; });   // the outline of a boot: wide at the ball, narrow at the arch
 
 /* ---------- footprints ---------- */
 // Where and when every foot lands on a walk: [{ at, yaw, t, side }]. who: a person, cat or dog. walk: { path, from, to } as given to walkTo; nothing for someone who walks a `path` of their own.
@@ -32,7 +32,7 @@ export function footprints(who, { path, from, to, color = '#b9c6e6', rim = '#f3f
   let list = footfalls(who, path ? { path, from, to } : null); const { every, paws, size } = list; if (seconds) list = list.filter((p) => p.t >= seconds[0] && p.t <= seconds[1]);
   if (!list.length) throw new Error('clay-marks: no footprints in those seconds');
   const lumps = paws ? [{ ball: [0.042, 0.012, 0.036], at: [0, 0.002, -0.012], color, detail: 0.7 }, ...[-1, 0, 1].map((k) => ({ ball: [0.016, 0.01, 0.02], at: [k * 0.028, 0.002, 0.036 - Math.abs(k) * 0.01], color, detail: 0.5 }))]
-    : [{ ball: [0.082, 0.014, 0.115], at: [0, 0.001, 0], color, detail: 0.9 }, ...(rim ? [{ roll: [oval(0.092, 0.126, 12, 0.12), 0.015, true], color: rim, detail: 0.6 }] : [])];
+    : [{ ball: [0.078, 0.011, 0.076], at: [0, 0.001, 0.046], color, detail: 0.9 }, { ball: [0.062, 0.011, 0.052], at: [0, 0.001, -0.072], color, detail: 0.9 }, { ball: [0.05, 0.01, 0.05], at: [0, 0.001, -0.02], color, detail: 0.7 }, ...(rim ? [{ roll: [sole(1.03, 0.001), 0.0062, true], color: rim, detail: 0.8 }] : [])];
   const r = rng(seed), items = list.map((p) => ({ at: [p.at[0], p.at[1] + y, p.at[2]], rot: p.yaw + p.side * 0.1 + (r() - 0.5) * 0.12, scale: size * (0.95 + r() * 0.1), p }));
   const g = scatter(lumps, items, { wobble: 0.006, boil: 0, seed, mat }); g.name = who.name ? who.name + "'s footprints" : 'footprints'; g.userData.prop = 'footprints';
   const life = last ?? (every ? every * 0.82 : Infinity);

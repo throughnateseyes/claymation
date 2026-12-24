@@ -131,10 +131,24 @@ and after each action, and fixes what does not read: a face turned away, a mug h
 
 ![A child brings their grandmother cocoa through the snow, shot by shot](gallery/director.jpg)
 
+## Voices
+
+Clay people talk in babble. Write what they mean ("Is that for me?") and they say it in a made-up language, with the mouth, the nods and the feeling
+to match, plus giggles, gasps and yawns. Dogs bark their lines. It is all made on your computer: no recordings, no uploads, no paid service. You also get a
+subtitle file next to the film.
+
 ## Characters you keep
 
-Like someone in a scene? Say "save them". Their face, clothes, colours, walk and habits go on a shelf on your computer (`~/.claymation/cast`), and "put Pip in a bakery" works in
+Like someone in a scene? Say "save them". Their face, clothes, colours, walk, voice and habits go on a shelf on your computer (`~/.claymation/cast`), and "put Pip in a bakery" works in
 any later project.
+
+Or make one yourself. Ask for the character maker and a page opens with a clay person on a turntable: pick the hair, clothes, glasses, walk and voice, try the
+feelings, press Save, and they are ready for any film.
+
+## Start from a story
+
+Three short films come ready to change: a birthday, a new puppy in a box, and a friend who cheers someone up. "Make the birthday one, but it is Wren and their
+grandad, and the cake is green" is a small job for your agent, not a whole film.
 
 ## From photos
 
@@ -180,17 +194,22 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/lib/clay-craft.js` | The other materials of a puppet set: felt, wool, wire, paper, card, cloth |
 | `assets/lib/clay-rigs.js` | Flying rigs: the sticks and threads that hold things up, left in if you ask |
 | `assets/lib/clay-batch.js` | Draws many models in one go, so scenes run on weaker machines |
-| `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle, and mouths that follow the words |
+| `assets/lib/clay-acting.js` | Pose-to-pose acting: hold, wind up, snap, overshoot, settle, whole-body reactions, listening, and mouths that follow the words |
 | `assets/lib/clay-body.js` | The armature inside people and animals: elbows that bend to reach, feet that stay planted, eyes that follow |
+| `assets/lib/clay-grip.js` | Hands with fingers that find the real surface of a thing and close on it |
 | `assets/lib/clay-duet.js` | Two people doing one thing: hand over, hug, high five, hold hands, carry |
 | `assets/lib/clay-marks.js` | Footprints, bites and dents |
+| `assets/lib/clay-voice.js` | Babble: a made-up language with real feelings in it, giggles and barks included, made from the line itself |
+| `assets/lib/clay-swing.js` | Braids, scarf ends, bobbles and dog ears that come along a moment late |
 | `assets/lib/clay-cast.js` | A character in one file, the same in every scene |
 | `assets/lib/clay-physics.js` | Throws, bounces, rolls and splats, worked out once so every take films the same |
 | `assets/lib/clay-gif.js` | Looping GIFs for a README or a message |
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |
+| `assets/stories/` | Three finished short films with the people, lines and colours at the top to change |
+| `assets/maker/` | The character maker page |
 | `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, the Christmas square, and a snow day with a kid and their grandmother |
 | `assets/gallery/` | Finished scenes with the prompt that made each one: the quality bar the agent aims for |
-| `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement and direction, `cast` keeps characters, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
+| `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement, direction and every hand that holds something, `cast` makes and keeps characters, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
 
 
 ## The demo

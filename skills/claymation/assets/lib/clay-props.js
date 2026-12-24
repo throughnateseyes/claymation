@@ -4,7 +4,10 @@
 // Living props return a Group with .tick(t) (stage.add runs it) and a .pose you may change. All pure functions of t.
 import { model, scatter, face, rng, wave, lerp, smooth, clamp01, THREE } from './claykit.js';
 import { beats, snap } from './clay-acting.js';
+import { VOICES } from './clay-voice.js';
+import { loose } from './clay-swing.js';
 import { bend, restArm, plant, restLegs, route, strideOf, stride, foot, gaze, glance, spot, middle } from './clay-body.js';
+import { hand as handOf, restHand, shape as handShape, contact, grasp, palmAt, gaps } from './clay-grip.js';
 import { shareCraftPalette, feltHat, feltCoat, feltSleeve, knitScarf, knitHat, wireGlasses } from './clay-craft.js';
 
 /* ---------- palette: every prop's default colours come from these roles ---------- */
@@ -390,6 +393,8 @@ export function figure({ top = P.roof, skin = P.skin, hair = tone(P.wood, -0.3),
 // How someone walks. stride: longer or shorter steps. swing: the arms. bounce, sway, lean: the body, in units and radians.
 export const GAITS = { stroll: {}, bouncy: { bounce: 0.06, swing: 1.35, stride: 0.95 }, shuffle: { stride: 0.55, swing: 0.35, lean: 0.12 }, march: { swing: 1.7, lean: -0.05, stride: 1.05 }, tiptoe: { stride: 0.6, swing: 0.2, lean: 0.16, bounce: 0.03 },
   waddle: { sway: 0.15, stride: 0.65, swing: 0.6 }, strut: { lean: -0.1, sway: 0.06, swing: 1.5, stride: 1.1 } };
+// Where hands go on their own body, for strike({ place }): [out to the side, up, front].
+export const PLACES = { hips: [0.33, 0.42, 0.1], cheeks: [0.2, 0.93, 0.2], mouth: [0.05, 0.84, 0.29], chin: [0.05, 0.8, 0.27], chest: [0.05, 0.64, 0.28], clasp: [0.045, 0.72, 0.3], hands: [0.05, 0.47, 0.31], belly: [0.11, 0.48, 0.3], ears: [0.29, 0.98, 0.04], behind: [0.12, 0.42, -0.28] };
 // What someone does while nothing happens. hands: [arm 0, arm 1], each [x, y, z] in the body's space or null.
 export const HABITS = {
   glasses: { seconds: 1.2, pose: (t) => ({ hands: [null, [0.13, 0.98 + (Math.floor(t * 6) % 2) * 0.015, 0.27]], nod: -0.08 }) },                    // pushes them up
@@ -403,8 +408,9 @@ export const HABITS = {
   chest: { seconds: 1.8, pose: () => ({ hands: [null, [-0.02, 0.64, 0.28]], tilt: 0.12, face: { lids: 'half' } }) },                                      // hand on heart
 };
 // person: pose stand | wave | walk | sit | cheer | sleep. style bob | bun | curly | crop | afro | coils | locs | braids | ponytail | long | cap | none.
+// voice: a name in VOICES (clay-voice.js) or its numbers, for stage.say(). Left out, it follows from the size and the seed: small people are high, no two quite alike.
 // gait: a name in GAITS, or its numbers. habits: names in HABITS. sit: put the root on the seat top (bench 0.33, chair 0.32). walk + path: [[x, z], ...] loops every `every` seconds.
-export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, coat = null, glasses = null, brows = false, size = 1, seed = 1, path, every = 12, phase = 0, gait = null, habits = null } = {}) {
+export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = tone(P.wood, -0.3), style = 'bob', pose = 'stand', umbrella = null, hat = null, hatColor = P.accent, scarf = null, knit = true, coat = null, glasses = null, brows = false, size = 1, seed = 1, path, every = 12, phase = 0, gait = null, habits = null, voice = null } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), O = { wobble: 0.01, grain: 5, boil: 0.45, seed }, shoe = tone(bottom, -0.35);
   root.add(body);
   const legs = sides((s) => {
@@ -414,30 +420,31 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     ankle.add(M([{ ball: [0.095, 0.065, 0.13], at: [0, 0, 0.035], color: shoe }], O));
     return [{ hip, knee, ankle, s, l1: 0.15, l2: 0.12 }];
   });
-  body.add(M([{ drum: [0.25, 0.27, 0.17], at: [0, 0.22, 0], color: bottom },
-    { turn: [[0, 0.3], [0.27, 0.31], [0.29, 0.42], [0.27, 0.58], [0.21, 0.72], [0.12, 0.8], [0, 0.81]], soft: true, color: top }, { ball: [0.11, 0.05, 0.1], at: [0, 0.8, 0], color: skin }], O));
+  const torso = M([{ drum: [0.25, 0.27, 0.17], at: [0, 0.22, 0], color: bottom },
+    { turn: [[0, 0.3], [0.27, 0.31], [0.29, 0.42], [0.27, 0.58], [0.21, 0.72], [0.12, 0.8], [0, 0.81]], soft: true, color: top }, { ball: [0.11, 0.05, 0.1], at: [0, 0.8, 0], color: skin }], O); body.add(torso);
   const head = new THREE.Group(); head.position.y = 0.98; body.add(head);
   const scalp = { dome: [0.245, 0.19], at: [0, 0.03, -0.03], rot: [-0.5, 0, 0], color: hair };   // under every full head of hair, so no skin shows between the lumps
-  const H = { bob: [{ dome: [0.25, 0.2], at: [0, 0.02, -0.03], rot: [-0.45, 0, 0], color: hair }, ...sides((s) => [{ ball: [0.08, 0.15, 0.12], at: [s * 0.19, -0.03, -0.05], color: hair }])],
-    bun: [{ dome: [0.245, 0.17], at: [0, 0.04, -0.03], rot: [-0.5, 0, 0], color: hair }, { ball: 0.1, at: [0, 0.22, -0.1], color: hair }],
+  const nape = { ball: [0.234, 0.2, 0.165], at: [0, -0.005, -0.075], color: hair };                       // and down the back of the head to the neck, or it sits there like a beanie
+  const H = { bob: [nape, { dome: [0.25, 0.2], at: [0, 0.02, -0.03], rot: [-0.45, 0, 0], color: hair }, ...sides((s) => [{ ball: [0.08, 0.15, 0.12], at: [s * 0.19, -0.03, -0.05], color: hair }])],
+    bun: [nape, { dome: [0.245, 0.17], at: [0, 0.04, -0.03], rot: [-0.5, 0, 0], color: hair }, { ball: 0.1, at: [0, 0.22, -0.1], color: hair }],
     cap: [{ dome: [0.24, 0.17], at: [0, 0.05, 0], rot: [-0.25, 0, 0], color: P.accent }, { ball: [0.17, 0.025, 0.13], at: [0, 0.1, 0.2], rot: [-0.25, 0, 0], color: P.accent }, { ball: 0.035, at: [0, 0.23, -0.02], color: P.accent }],
-    curly: [scalp, ...Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.28; return { ball: 0.085, at: [Math.cos(a) * 0.17, 0.12 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.15 - 0.05], color: hair }; }), ...(hat ? [] : [{ ball: [0.1, 0.07, 0.1], at: [0.05, 0.2, -0.05], color: hair }, { ball: [0.09, 0.065, 0.09], at: [-0.07, 0.195, -0.07], color: hair }])],
-    crop: [scalp, ...(hat ? [] : [-0.12, -0.04, 0.04, 0.12].map((x, i) => ({ ball: [0.055, 0.05, 0.07], at: [x, 0.165 - Math.abs(x) * 0.3, 0.125 - Math.abs(x) * 0.3], rot: [-0.5, 0, i % 2 ? 0.3 : -0.3], color: hair })))],
+    curly: [scalp, nape, ...Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.28; return { ball: 0.085, at: [Math.cos(a) * 0.17, 0.12 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.15 - 0.05], color: hair }; }), ...(hat ? [] : [{ ball: [0.1, 0.07, 0.1], at: [0.05, 0.2, -0.05], color: hair }, { ball: [0.09, 0.065, 0.09], at: [-0.07, 0.195, -0.07], color: hair }])],
+    crop: [scalp, { ...nape, ball: [0.232, 0.17, 0.16], at: [0, 0.03, -0.072] }, ...(hat ? [] : [-0.12, -0.04, 0.04, 0.12].map((x, i) => ({ ball: [0.055, 0.05, 0.07], at: [x, 0.165 - Math.abs(x) * 0.3, 0.125 - Math.abs(x) * 0.3], rot: [-0.5, 0, i % 2 ? 0.3 : -0.3], color: hair })))],
     afro: [scalp, ...(hat ? [] : [{ ball: [0.31, 0.25, 0.26], at: [0, 0.15, -0.1], color: hair }]), ...Array.from({ length: 13 }, (_, i) => { const a = -0.5 + i / 12 * 4.14; return { ball: hat ? 0.075 : 0.1, at: hat ? [Math.cos(a) * 0.23, Math.min(-0.03, Math.sin(a) * 0.2), -0.09] : [Math.cos(a) * 0.27, 0.12 + Math.sin(a) * 0.2, -0.06 - (i % 2) * 0.05], color: hair }; }).filter((l) => !hat || Math.abs(l.at[0]) > 0.15)],
     coils: [scalp, ...(hat ? [] : [[15, 0.215, 0.1], [13, 0.165, 0.165], [9, 0.105, 0.21], [4, 0.04, 0.232]].flatMap(([n, r, y]) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + r * 9, z = Math.sin(a) * r * 0.9 - 0.045; return { ball: 0.046, at: [Math.cos(a) * r, y + (z > 0 ? z * 0.35 : z * 0.5), z], color: hair }; })))],
-    locs: [scalp, ...Array.from({ length: 11 }, (_, i) => { const a = Math.PI + 0.02 + i / 10 * (Math.PI - 0.04), x = Math.cos(a), z = Math.sin(a), k = i % 2; return { roll: [[[x * 0.13, 0.16, z * 0.13 - 0.02], [x * 0.235, 0.06, z * 0.2 - 0.03], [x * 0.265, -0.1, z * 0.22 - 0.03], [x * (0.25 + k * 0.02), -0.2 - k * 0.04, z * 0.21 - 0.02]], 0.04], color: hair }; })],
-    braids: [scalp, ...sides((s) => [0, 1, 2, 3].map((i) => ({ ball: [0.058 - i * 0.004, 0.056, 0.055], at: [s * (0.235 + i * 0.009), -0.04 - i * 0.078, -0.03 + i * 0.026], rot: [0, 0, i % 2 ? 0.5 : -0.5], color: hair })).concat([{ ball: 0.034, at: [s * 0.268, -0.335, 0.066], color: hatColor }, { ball: 0.038, at: [s * 0.27, -0.38, 0.072], color: hair }]))],
-    ponytail: [scalp, { ball: 0.06, at: [0, 0.13, -0.235], color: hatColor }, { roll: [[[0, 0.14, -0.24], [0.02, 0.15, -0.34], [0.05, 0, -0.38], [0.07, -0.17, -0.34]], 0.075], color: hair }],
-    long: [scalp, { ball: [0.235, 0.27, 0.1], at: [0, -0.1, -0.15], color: hair }, ...sides((s) => [{ roll: [[[s * 0.17, 0.12, 0.03], [s * 0.235, 0, -0.01], [s * 0.245, -0.16, -0.02], [s * 0.23, -0.28, 0.01]], 0.062], color: hair }])], none: [] }[style];
-  head.add(M([{ ball: [0.23, 0.22, 0.21], color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.205], color: tone(skin, -0.12) }, ...sides((s) => [{ ball: [0.04, 0.055, 0.04], at: [s * 0.225, -0.01, 0], color: skin }]), ...H], { ...O, wobble: 0.008 }));
+    locs: [scalp, ...[0, 1, 2].map((g) => ({ hang: Array.from({ length: 11 }, (_, i) => i).filter((i) => (i < 4 ? 0 : i < 7 ? 1 : 2) === g).map((i) => { const a = Math.PI + 0.02 + i / 10 * (Math.PI - 0.04), x = Math.cos(a), z = Math.sin(a), k = i % 2; return { roll: [[[x * 0.13, 0.16, z * 0.13 - 0.02], [x * 0.235, 0.06, z * 0.2 - 0.03], [x * 0.265, -0.1, z * 0.22 - 0.03], [x * (0.25 + k * 0.02), -0.2 - k * 0.04, z * 0.21 - 0.02]], 0.04], color: hair }; }), at: [[-0.19, 0.08, -0.08], [0, 0.08, -0.22], [0.19, 0.08, -0.08]][g], len: 0.3, max: 0.3, in: [[1, 0, 0.4], [0, 0, 1], [-1, 0, 0.4]][g] }))],
+    braids: [scalp, nape, ...sides((s) => [{ hang: [0, 1, 2, 3].map((i) => ({ ball: [0.058 - i * 0.004, 0.056, 0.055], at: [s * (0.235 + i * 0.009), -0.04 - i * 0.078, -0.03 + i * 0.026], rot: [0, 0, i % 2 ? 0.5 : -0.5], color: hair })).concat([{ ball: 0.034, at: [s * 0.268, -0.335, 0.066], color: hatColor }, { ball: 0.038, at: [s * 0.27, -0.38, 0.072], color: hair }]), at: [s * 0.225, 0, -0.04], dir: [s * 0.1, -1, 0.28], len: 0.34, in: [-s, 0, 0] }])],
+    ponytail: [scalp, nape, { ball: 0.06, at: [0, 0.13, -0.235], color: hatColor }, { hang: [{ roll: [[[0, 0.14, -0.24], [0.02, 0.15, -0.34], [0.05, 0, -0.38], [0.07, -0.17, -0.34]], 0.075], color: hair }], at: [0, 0.13, -0.24], dir: [0.15, -0.9, -0.4], len: 0.32, in: [0, 0, 1] }],
+    long: [scalp, { ball: [0.235, 0.27, 0.1], at: [0, -0.1, -0.15], color: hair }, ...sides((s) => [{ hang: [{ roll: [[[s * 0.17, 0.12, 0.03], [s * 0.235, 0, -0.01], [s * 0.245, -0.16, -0.02], [s * 0.23, -0.28, 0.01]], 0.062], color: hair }], at: [s * 0.19, 0.08, 0.01], len: 0.36, max: 0.35, in: [-s, 0, 0] }])], none: [] }[style];
+  head.add(M([{ ball: [0.23, 0.22, 0.21], color: skin }, { ball: [0.035, 0.03, 0.03], at: [0, -0.02, 0.205], color: tone(skin, -0.12) }, ...sides((s) => [{ ball: [0.04, 0.055, 0.04], at: [s * 0.225, -0.01, 0], color: skin }]), ...H.filter((l) => !l.hang)], { ...O, wobble: 0.008 }));
+  for (const { hang, at, ...o } of H.filter((l) => l.hang)) head.add(loose(at, M(hang, { ...O, wobble: 0.008 }), o));                    // braids and tails come along a moment late
   const f = face({ size: 0.3, gap: 0.32, cheeks: P.blush, head: [0.23, 0.22, 0.21, 0, -0.01, -0.2], mouthAt: { y: -0.235 }, skin, brow: typeof brows === 'string' ? brows : style === 'none' ? tone(P.wood, -0.45) : tone(hair, -0.25), brows: !!brows }); f.position.set(0, 0.01, 0.2); head.add(f);
   const joints = sides((s) => {                                                              // shoulder, elbow, hand
-    const sh = new THREE.Group(), el = new THREE.Group(), hand = new THREE.Group(); sh.position.set(0.255 * s, 0.68, 0); el.position.y = -0.155; hand.position.set(0, -0.185, 0.03); el.add(hand); sh.add(el); body.add(sh);
+    const sh = new THREE.Group(), el = new THREE.Group(), hand = new THREE.Group(), { wrist, fingers } = handOf(M, s, skin, O); sh.position.set(0.255 * s, 0.68, 0); el.position.y = -0.155; hand.position.set(0, -0.057, 0.03); wrist.add(hand); el.add(wrist); sh.add(el); body.add(sh);
     sh.add(M([{ turn: [[0, -0.226], [0.045, -0.208], [0.069, -0.155], [0.077, -0.09], [0.072, -0.02], [0.05, 0.035], [0, 0.052]], soft: true, color: top, detail: 0.7 }], O));
-    el.add(M([{ turn: [[0, -0.142], [0.045, -0.136], [0.058, -0.11], [0.067, -0.05], [0.069, 0], [0.045, 0.053], [0, 0.071]], soft: true, color: top, detail: 0.7 },
-      { ball: [0.06, 0.064, 0.06], at: [0, -0.167, 0.004], color: skin }, { ball: [0.024, 0.036, 0.026], at: [-0.038 * s, -0.155, 0.045], rot: [0.5, 0, 0], color: skin }], O));   // a mitten with a thumb
+    el.add(M([{ turn: [[0, -0.142], [0.045, -0.136], [0.058, -0.11], [0.067, -0.05], [0.069, 0], [0.045, 0.053], [0, 0.071]], soft: true, color: top, detail: 0.7 }], O));
     if (coat) { sh.add(feltSleeve({ color: coat, seed: seed + s, part: 'upper' })); el.add(feltSleeve({ color: coat, seed: seed + s, part: 'fore' })); }
-    return [{ sh, el, hand, side: s, at: sh.position.clone(), l1: 0.155, l2: 0.167 }];
+    return [{ sh, el, hand, wrist, fingers, side: s, at: sh.position.clone(), l1: 0.155, l2: 0.167 }];
   });
   const arms = joints.map((a) => a.sh), elbows = joints.map((a) => a.el), hands = joints.map((a) => a.hand);
   const wool = { ...O, wobble: 0.008, mat: knit ? 'knit' : {} };
@@ -447,14 +454,15 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   else if (hat) {                                                                            // bobble and beanie are knitted; top is a top hat
     hatM = hat === 'top' ? M([{ drum: [0.3, 0.3, 0.04], at: [0, 0.14, -0.01], color: P.ink }, { drum: [0.19, 0.21, 0.3], at: [0, 0.15, -0.01], color: P.ink }, { drum: [0.222, 0.228, 0.07], at: [0, 0.19, -0.01], color: hatColor }], { ...O, wobble: 0.008 })
       : M([{ dome: [0.262, hat === 'beanie' ? 0.2 : 0.23], at: [0, 0.02, -0.015], rot: [-0.12, 0, 0], color: hatColor }, { drum: [0.3, 0.292, 0.09], at: [0, -0.005, -0.01], rot: [-0.12, 0, 0], color: hat === 'beanie' ? tone(hatColor, -0.2) : P.cream },
-        ...(hat === 'bobble' ? [{ ball: 0.09, at: [0, 0.27, -0.05], color: P.cream }] : [])], wool);
+      ], wool);
+    if (hat === 'bobble') hatM.add(loose([0, 0.2, -0.045], M([{ ball: 0.09, at: [0, 0.27, -0.05], color: P.cream }], wool), { dir: [0, 1, 0], len: 0.12, beat: 3, hang: 0, max: 0.5 }));
     head.add(hatM);
   }
   if (hatM && brows && hat !== 'top') { hatM.position.y += 0.035; hatM.rotation.x -= 0.14; }       // pushed back, so the eyebrows show
-  if (coat) body.add(feltCoat({ color: coat, seed }));
+  root.torso = torso; if (coat) body.add(root.torso = feltCoat({ color: coat, seed }));            // what someone else's hands land on in a hug
   if (glasses) head.add(wireGlasses(typeof glasses === 'string' ? { color: glasses, seed } : { seed }));
   if (scarf && knit === 'chunky') body.add(knitScarf({ color: scarf, out: coat ? 0.05 : 0, seed }));
-  else if (scarf) body.add(M([{ ring: [0.2, 0.065], at: [0, 0.79, 0], rot: [Math.PI / 2, 0, 0], color: scarf }, { roll: [[[0.07, 0.8, 0.19], [0.09, 0.7, 0.235], [0.1, 0.57, 0.283]], 0.052], color: scarf }], wool));   // a fat roll round the neck and one end down the chest: proud of the coat, never flush with it
+  else if (scarf) body.add(M([{ ring: [0.2, 0.065], at: [0, 0.79, 0], rot: [Math.PI / 2, 0, 0], color: scarf }], wool), loose([0.07, 0.79, 0.2], M([{ roll: [[[0.07, 0.8, 0.19], [0.09, 0.7, 0.235], [0.1, 0.57, 0.283]], 0.052], color: scarf }], wool), { dir: [0.1, -1, 0.35], len: 0.24, in: [0, 0, -1] }));   // a fat roll round the neck and one end down the chest: proud of the coat, never flush with it
   if (umbrella) {
     const u = M([{ dome: [0.62, 0.32], at: [0.06, 1.32, 0.06], color: umbrella }, ...Array.from({ length: 8 }, (_, i) => ({ ball: [0.16, 0.08, 0.16], at: [0.06 + Math.cos(i * 0.785) * 0.52, 1.33, 0.06 + Math.sin(i * 0.785) * 0.52], color: i % 2 ? umbrella : tone(umbrella, 0.3) })),
       { ball: 0.06, at: [0.06, 1.66, 0.06], color: umbrella }, { roll: [[[0.27, 0.42, 0.22], [0.06, 1.34, 0.06]], 0.03], color: P.ink }], { wobble: 0.02, boil: 0.3, mat: { rough: 0.4, coat: 0.3 } });
@@ -475,33 +483,39 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     joints.forEach((j, i) => { if (umbrella && i) return; j.sh.rotation.x = a[i].z * (2.4 + run) * sw; j.el.rotation.x = -(0.3 + run * 0.9 + Math.max(0, -a[i].z) * 1.2 * sw); });
   };
   root.userData.kind = 'person'; root.pose = pose; root.face = f; root.head = head; root.arms = arms; root.elbows = elbows; root.legs = legs; root.body = body; root.hands = hands; root.hat = hatM;
-  root.joints = joints; root.size = size; root.busy = []; root.walks = mv && { R: mv.route, G, every, phase, legs, size };   // walks: for footprints() in clay-marks.js
+  root.joints = joints; root.size = size; root.voice = voice ?? { pitch: 205 * size ** -1.4 * (0.84 + (seed * 0.618 % 1) * 0.32), size: 1.1 * size ** -0.55 }; root.busy = []; root.walks = mv && { R: mv.route, G, every, phase, legs, size };   // walks: for footprints() in clay-marks.js
   // Acting. Call these after tick(t); each is pure in t, so the film can be seeked. The feet stay planted through all of them.
-  root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(0, -0.06, 0.06); return obj; };                       // put something in a hand
+  root.hold = (obj, i = 1) => { hands[i].add(obj); obj.position.set(-joints[i].side * 0.045, -0.02, -0.02); joints[i].holds = true; return obj; };   // put something in a hand: its origin sits in the closed fist
   root.handAt = (i = 1) => { root.updateWorldMatrix(true, true); return hands[i].getWorldPosition(new THREE.Vector3()).toArray(); };   // where that hand is now: a toss starts here
+  root.gaps = () => gaps(root);                                                             // how far each hand is from what it holds: capture.mjs `hands` measures it all through the film
   const elbow = (i, b, k = 1) => { elbows[i].rotation.x = lerp(elbows[i].rotation.x, -b, k); };
-    // reach(target, k, hand): the palm goes to a point or a thing. k 0 to 1 (a beats() channel). hand 0, 1, or 'both' for one each side of a thing.
-  root.reach = (target, k = 1, hand = 1) => {
-    if (k <= 0) return root;
-    spot(target, PW); body.updateWorldMatrix(true, false); body.worldToLocal(PW);
-    const wide = hand === 'both' && target.isObject3D ? Math.min(0.32, middle(target).half * target.getWorldScale(HW).x / size + 0.04) : hand === 'both' ? 0.1 : 0;
-    for (const i of hand === 'both' ? [0, 1] : [hand]) { PT.copy(PW); PT.x += joints[i].side * wide; const miss = bend(joints[i], PT, k); if (k > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss * size); }
+  // reach(target, k, hand, how): the palm goes to a point, or lies on the surface of a thing. k 0 to 1 (a beats() channel). hand 0, 1, or 'both' for one each side of a thing.
+  //   how, for a thing: from 'near' | 'top' | 'under' | [x, y, z], high 0 (its foot) to 1 (its top), by [x, y, z] a place on it in its own space, off: how far short the palm waits.
+  //   how, for a point: palm [x, y, z], the way the palm faces there. shape: 'open' | 'cup' | 'fist' | 'point', when the fingers should not close on it by themselves.
+  root.reach = (target, k = 1, hand = 1, how = {}) => {
+    if (k <= 0) return root; const both = hand === 'both', thing = target.isObject3D && !target.head?.isObject3D ? target : null; let miss = 0;
+    for (const i of both ? [0, 1] : [hand]) {
+      if (thing) miss = Math.max(miss, grasp(root, i, contact(root, i, thing, { ...how, both }), k, { thing, off: how.off ?? 0, shape: how.shape }));
+      else if (how.palm) { spot(target, PW); miss = Math.max(miss, grasp(root, i, { p: PW.clone(), n: new THREE.Vector3(...[].concat(how.palm.isVector3 ? how.palm.toArray() : how.palm)).negate().normalize() }, k, { shape: how.shape })); }
+      else { spot(target, PW); body.updateWorldMatrix(true, false); PT.copy(body.worldToLocal(PW)); if (both) PT.x += joints[i].side * 0.1; miss = Math.max(miss, bend(joints[i], PT, k) * size); if (how.shape != null) handShape(joints[i], how.shape, k); }
+    }
+    if (k > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss);
     return root;
   };
-  root.watch = (target, k = 1) => { gaze(head, f, target, k); return root; };                                              // look at a point or a thing: eyes first, then the head
+  root.watch = (target, k = 1) => { gaze(head, f, target, k); root.userData.watching = Math.max(root.userData.watching ?? 0, k); return root; };                                              // look at a point or a thing: eyes first, then the head
   // take(t, thing, { at, until, to, hand, hold }): pick a thing up at second `at`, carry it, put it down at `to` by second `until`. Before and after, it stays where it lies.
   //   hold: where the hand carries it, from the body: [side, height, front]. Give it from beats() to raise a cup to the mouth ([0.13, 0.86, 0.3]) and back.
-  root.take = (t, ob, { at = 1, until = Infinity, to = null, hand = 1, hold = [0.2, 0.56, 0.27], palm: from = null, lead = 0.35 } = {}) => {
-    const j = joints[hand], o = { move: lead, back: 0, over: 0 }, lies = ob.userData.lies ??= ob.position.clone(), end = to ? new THREE.Vector3(...to) : lies;
+  //   by: [x, y, z] in the thing's own space, where it is held: a handle, the tail of a bow. palm: [side, up, front], which side of it the hand is on. Left out, the hand goes round the outside.
+  root.take = (t, ob, { at = 1, until = Infinity, to = null, hand = 1, hold = [0.2, 0.56, 0.27], palm: from = null, by = null, shape = null, lead = 0.35 } = {}) => {
+    const j = joints[hand], o = { move: lead, back: 0, over: 0 }, lies = ob.userData.lies ??= ob.position.clone(), end = to ? new THREE.Vector3(...to) : lies, W3 = (x, y, z) => body.localToWorld(new THREE.Vector3(x, y, z));
     const near = snap(t, at, o), up = snap(t, at + 0.17 + lead, o), down = until < Infinity ? snap(t, until, o) : 0, away = until < Infinity ? snap(t, until + 0.17 + lead, o) : 0;
     const par = ob.parent; par.updateWorldMatrix(true, false); body.updateWorldMatrix(true, false);
-    ob.position.copy(lies); ob.updateWorldMatrix(true, false); const m = middle(ob), kw = ob.getWorldScale(new THREE.Vector3()).x, mid = m.at.clone().applyMatrix4(ob.matrixWorld), O0 = ob.getWorldPosition(new THREE.Vector3());
-    const shW = body.localToWorld(j.at.clone()), side = (from ? body.localToWorld(new THREE.Vector3(from[0] * j.side, from[1], from[2])).sub(body.localToWorld(new THREE.Vector3())) : shW.clone().sub(mid).setY(0)).normalize().multiplyScalar(m.half * kw + 0.035 * size);   // the palm is on the side of it nearest the shoulder, unless palm: [side, up, front] says
-    const grip = mid.clone().add(side).sub(O0), A = O0.clone().add(grip), B = body.localToWorld(new THREE.Vector3(hold[0] * j.side, hold[1], hold[2])), C = par.localToWorld(end.clone()).add(grip);
-    const goal = A.lerp(B, up).lerp(C, down); goal.y += (up * (1 - up) + down * (1 - down)) * 0.2 * size;
-    if (near > 0 && away < 1) root.reach(goal, near * (1 - away), hand);
-    if (t >= at && t < until) { root.updateWorldMatrix(true, true); const palm = j.el.localToWorld(new THREE.Vector3(0, -j.l2, 0)); ob.position.copy(par.worldToLocal(palm.sub(grip))); }
-    else if (t >= until) ob.position.copy(end);
+    ob.position.copy(lies); ob.updateWorldMatrix(true, false); const O0 = ob.getWorldPosition(new THREE.Vector3());
+    const side = from ? W3(from[0] * j.side, from[1], from[2]).sub(W3(0, 0, 0)).toArray() : 'side', on = contact(root, hand, ob, { from: side, by }), grip = on.p.clone().sub(O0);
+    const goal = on.p.clone().lerp(W3(hold[0] * j.side, hold[1], hold[2]), up).lerp(par.localToWorld(end.clone()).add(grip), down); goal.y += (up * (1 - up) + down * (1 - down)) * 0.2 * size;
+    const has = t >= at && t < until; ob.position.copy(has ? par.worldToLocal(goal.clone().sub(grip)) : t >= until ? end : lies);
+    if (near > 0 && away < 1) { const miss = grasp(root, hand, { p: goal, n: on.n }, near * (1 - away), { thing: ob, shape }); if (near * (1 - away) > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss); }
+    if (has) ob.position.copy(par.worldToLocal(palmAt(root, hand).p.sub(grip)));
     return root;
   };
   // walkTo(t, path, from, to): stand at the start of the path, walk it between these two seconds, stand at its end. For someone who arrives and then acts. True while walking.
@@ -541,12 +555,16 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
   //   duck, flinch: 0 to 1.  lift: 0 to 1 for both arms (forward at 0.45, overhead at 1), or [arm 0, arm 1].  swing: [arm 0, arm 1] forward, in radians.
   //   elbows: radians, for both or [arm 0, arm 1]: 0 straight, 2.4 folded.
   //   lean (forward), sway (sideways), twist: the body, in radians.  up: off the ground.  squash: 0.2 is a fifth shorter and wider, negative stretches.
+  //   place: [arm 0, arm 1]: where the hands go on their own body: a name in PLACES or [out, up, front]. reach: 0 to 1, how far along.
+  //   hands: 'open' | 'rest' | 'cup' | 'fist' | 'point', or [hand 0, hand 1].
   //   look, nod, tilt: the head, in radians.  eyes: 0 shut to 1 wide.  feel, mouth, brows, lids: the face, by name (see act() on face() in claykit.js).
   root.strike = (p = {}) => {
     if (p.duck) root.duck(p.duck);
     if (Array.isArray(p.lift)) p.lift.forEach((k, i) => k && root.lift(k, i)); else if (p.lift) root.lift(p.lift);
     if (p.swing) p.swing.forEach((k, i) => { arms[i].rotation.x -= k; });
     if (p.elbows != null) [0, 1].forEach((i) => elbow(i, [].concat(p.elbows)[i] ?? [].concat(p.elbows)[0]));
+    if (p.place) joints.forEach((a, i) => { const q = p.place[i], at = typeof q === 'string' ? PLACES[q] : q; if (!at) { if (q) throw new Error(`clay-props: no place "${q}" for a hand. Places: ${Object.keys(PLACES).join(', ')}`); return; } bend(a, PT.set(at[0] * a.side, at[1], at[2]), p.reach ?? 1); });
+    if (p.hands) [0, 1].forEach((i) => { const h = Array.isArray(p.hands) ? p.hands[i] : p.hands; if (h != null) handShape(joints[i], h); });
     if (p.flinch) root.flinch(p.flinch);
     body.rotation.x += p.lean ?? 0; body.rotation.z += p.sway ?? 0; body.rotation.y += p.twist ?? 0; body.position.y += p.up ?? 0;
     if (p.squash) { body.scale.x *= 1 + p.squash * 0.55; body.scale.y *= 1 - p.squash; body.scale.z *= 1 + p.squash * 0.55; }
@@ -574,12 +592,12 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     const p = root.pose, b = wave(t, 3.2, 0.012, ph), g = glance(t, ph);
     seated = p === 'sit' || p === 'sleep'; feet = null;
     body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1 - b * 0.5, 1 + b, 1 - b * 0.5); head.rotation.set(0, g, 0); f.look(g * 0.5);
-    restLegs(legs); joints.forEach((a) => restArm(a));
-    if (umbrella) bend(joints[1], PT.set(0.25, 0.5, 0.2), 1);                                // a hand on the handle
+    restLegs(legs); root.userData.grips = []; joints.forEach((a) => { restArm(a); restHand(a); if (a.holds) handShape(a, 'fist'); });
+    if (umbrella) { bend(joints[1], PT.set(0.25, 0.5, 0.2), 1); handShape(joints[1], 'fist'); }                                // a hand on the handle
     if (p === 'walk') {
       if (mv) stepOut(mv.route, mv.far(t), G);
       else { const w = Math.sin((t / 0.9 + ph) * 6.283); feet = legs.map((l) => ({ x: l.hip.position.x, y: ANKLE + Math.max(0, Math.cos((t / 0.9 + ph) * 6.283) * l.s) * 0.07, z: -w * 0.13 * l.s })); arms.forEach((a, i) => { if (!(umbrella && i)) a.rotation.x = feet[i].z * 2.6; }); body.position.y = -0.02 - Math.abs(w) * 0.02; body.rotation.z = w * 0.03; }
-    } else if (p === 'wave') { arms[1].rotation.set(0, 0, 1.95); elbows[1].rotation.set(0, 0, 0.75 + wave(t, 0.7, 0.42, ph)); head.rotation.z = -0.12; }   // the upper arm holds, the forearm waves
+    } else if (p === 'wave') { arms[1].rotation.set(0, 0, 1.95); elbows[1].rotation.set(0, 0, 0.75 + wave(t, 0.7, 0.42, ph)); head.rotation.z = -0.12; handShape(joints[1], 'open'); }   // the upper arm holds, the forearm waves
     else if (p === 'cheer') { const k = Math.abs(wave(t, 1.2, 1, ph)); arms.forEach((a, i) => { a.rotation.set(0, 0, (i ? 1 : -1) * (2.05 + k * 0.35)); elbows[i].rotation.set(0, 0, (i ? 1 : -1) * 0.5 * (1 - k)); }); body.position.y = k * 0.08; }
     else if (seated) {
       body.position.y = -0.32;
@@ -589,7 +607,7 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
     }
     if (p !== 'sleep') f.act();
     if (p === 'stand' || p === 'sit') habitNow(t);
-    settle();
+    settle(); root.userData.watching = 0; root.userData.headAt = [head.rotation.x, head.rotation.y, head.rotation.z];
   };
   root.scale.setScalar(size);
   return root;
@@ -597,15 +615,16 @@ export function person({ top = P.roof, bottom = P.ink, skin = P.skin, hair = ton
 function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
   const root = new THREE.Group(), trunk = new THREE.Group(), inner = new THREE.Group(), O = { wobble: 0.01, grain: 6, boil: 0.45, seed };
   root.add(trunk); trunk.position.set(0, c.hip, c.rear); trunk.add(inner); inner.position.set(0, -c.hip, -c.rear);
-  inner.add(M(c.body, O));
-  const head = new THREE.Group(); head.position.set(...c.head); inner.add(head); head.add(M(c.headL, { ...O, wobble: 0.008 }));
+  const standing = M(c.body, O), sitting = c.sit ? M(c.sit, O) : null; inner.add(standing); if (sitting) { sitting.visible = false; root.add(sitting); }   // two sculpts: one on four legs, one sat down
+  const head = new THREE.Group(); head.position.set(...c.head); inner.add(head); head.add(M(c.headL, { ...O, wobble: 0.008 })); for (const { lumps, at, ...o } of c.loose ?? []) head.add(loose(at, M(lumps, { ...O, wobble: 0.008 }), o));
   const f = face({ size: c.face, gap: 0.32, cheeks: c.cheeks, sleepy, head: c.ball, mouthAt: c.mouth, skin: c.body[0].color, brow: c.brow }); f.position.set(...c.faceAt); head.add(f);
   const legs = c.legs.map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, c.hip, z); g.add(M(c.leg, O)); inner.add(g); return g; });
   const tail = new THREE.Group(); tail.position.set(...c.tailAt); tail.add(M(c.tail, O)); inner.add(tail);
   const mv = mover(root, path, every, phase), ph = seed * 0.29 + phase, A = c.sitA ?? 0.5, frontY = c.hip * 0.6 + (c.legs[0][1] - c.rear) * Math.sin(A);
-  tail.rotation.order = 'YXZ'; root.size = size;
+  const XA = new THREE.Vector3(1, 0, 0), TO = new THREE.Vector3(), TQ = new THREE.Quaternion(); root.wag = 0;                              // wag: 0 to 1, how pleased the tail is, sitting or standing
+  tail.rotation.order = 'YXZ'; root.size = size; root.voice = { like: c.kind, pitch: VOICES[c.kind].pitch * size ** -0.8 };
   root.userData.kind = c.kind; root.pose = pose; root.face = f; root.head = head; root.tail = tail;
-  root.watch = (target, k = 1) => { gaze(head, f, target, k, { yaw: 1.3 }); return root; };                                  // after tick(t): look at a point or a thing
+  root.watch = (target, k = 1) => { gaze(head, f, target, k, { yaw: 1.3 }); root.userData.watching = Math.max(root.userData.watching ?? 0, k); return root; };                                  // after tick(t): look at a point or a thing
   const G = mv && strideOf(mv.route.len / size, mv.route.len / every / size, true, { base: c.legLen * 1.3, grow: 0.3, min: c.legLen * 1.8, max: c.legLen * 4.2, reach: c.legLen * 1.45 });
   root.walks = mv && { R: mv.route, G, every, phase, paws: c.legs, size };
   root.tick = (t) => {
@@ -613,7 +632,7 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
     const p = root.pose, b = wave(t, p === 'sleep' ? 3.6 : 2.2, 0.02, ph);
     trunk.position.y = c.hip; trunk.rotation.set(0, 0, 0); inner.scale.set(1 + b, 1 + b * 0.6, 1);
     head.rotation.set(0, wave(t, 6, 0.3, ph), wave(t, 4, 0.06, ph)); tail.rotation.set(0, 0, 0);
-    legs.forEach((l) => { l.visible = true; l.rotation.set(0, 0, 0); l.scale.set(1, 1, 1); });
+    legs.forEach((l) => { l.visible = true; l.rotation.set(0, 0, 0); l.scale.set(1, 1, 1); }); tail.position.set(...c.tailAt); standing.visible = !sitting || p !== 'sit'; if (sitting) { sitting.visible = !standing.visible; sitting.scale.set(1 + b * 0.8, 1 + b * 0.4, 1 + b * 0.8); }
     if (p !== 'sleep') f.act();
     if (p === 'walk') {
       const far = mv ? mv(t) / size : 0, w = Math.sin(mv ? far / G.S * 6.283 : (t / 0.6 + ph) * 6.283);
@@ -627,11 +646,13 @@ function beast(c, { pose, size, seed, sleepy, path, every, phase }) {
     } else if (p === 'sit') {
       trunk.position.y = c.hip * 0.6; trunk.rotation.x = -A; head.rotation.x = A * 0.8;
       legs.forEach((l, i) => { if (i < 2) { l.rotation.x = A; l.scale.y = frontY / c.legLen; } else { l.rotation.x = -1.45; } });
-      tail.rotation.set(-1.2, 1.3, 0);
+      if (sitting) { legs.forEach((l) => { l.visible = false; }); tail.position.set(0, c.tailSit[0] - trunk.position.y, c.tailSit[1] - c.rear).applyAxisAngle(XA, A).add(TO.set(0, c.hip, c.rear)); }
+      tail.rotation.set(c.tailSit?.[2] ?? -1.2, (sitting ? 0.9 : 1.3) - (root.wag ? 0.7 : 0) + wave(t, 0.42, 0.5, ph) * root.wag, 0); if (sitting) tail.quaternion.premultiply(TQ.setFromAxisAngle(XA, A));   // along the ground, whatever the back does
     } else if (p === 'sleep') {
       trunk.position.y = c.hip - c.legLen * 0.85; legs.forEach((l, i) => { if (c.lie && i < 2) l.rotation.x = -1.45; else l.visible = false; });
       head.rotation.set(0.35, 0.2, 0.15); tail.rotation.set(-1.3, 1.7, 0); f.act({ open: 0, mouth: 'flat' });
-    } else tail.rotation.set(0, 0, wave(t, p === 'wag' ? 0.35 : 3, p === 'wag' ? 0.6 : 0.2, ph));
+    } else tail.rotation.set(0, 0, wave(t, p === 'wag' || root.wag ? 0.35 : 3, p === 'wag' ? 0.6 : 0.2 + 0.4 * root.wag, ph));
+    root.userData.watching = 0; root.userData.headAt = [head.rotation.x, head.rotation.y, head.rotation.z];
   };
   root.scale.setScalar(size);
   return root;
@@ -644,6 +665,10 @@ export function cat({ fur = P.accent, belly = P.cream, stripes = tone(fur, -0.32
     body: [{ ball: [0.19, 0.16, 0.31], at: [0, 0.29, 0], color: fur }, { ball: [0.13, 0.11, 0.09], at: [0, 0.27, 0.21], color: belly }, { ball: [0.14, 0.07, 0.22], at: [0, 0.17, 0.02], color: belly }, ...(stripes ? [-0.12, 0, 0.12].map(stripe) : [])],
     headL: [{ ball: [0.17, 0.15, 0.15], color: fur }, ...sides((s) => [{ cone: [0.075, 0.14], at: [s * 0.1, 0.08, -0.01], rot: [0, 0, -s * 0.35], color: fur }, { cone: [0.045, 0.1], at: [s * 0.1, 0.09, 0.02], rot: [0, 0, -s * 0.35], color: pink },
       { ball: [0.055, 0.045, 0.045], at: [s * 0.04, -0.055, 0.12], color: belly }]), { ball: [0.03, 0.022, 0.02], at: [0, -0.012, 0.152], color: pink }, ...(stripes ? [{ roll: [[[0, 0.1, 0.11], [0, 0.15, 0]], 0.022], color: stripes }] : [])],
+    sit: [{ ball: [0.17, 0.15, 0.175], at: [0, 0.145, -0.1], color: fur }, { ball: [0.135, 0.22, 0.13], at: [0, 0.3, 0.015], rot: [0.2, 0, 0], color: fur }, { ball: [0.085, 0.13, 0.055], at: [0, 0.32, 0.11], rot: [0.1, 0, 0], color: belly },
+      ...sides((s) => [{ turn: [[0, 0], [0.042, 0.01], [0.043, 0.1], [0.052, 0.19], [0.04, 0.26], [0, 0.29]], soft: true, at: [s * 0.062, 0.015, 0.12], rot: [-0.08, 0, 0], color: fur }, { ball: [0.052, 0.036, 0.066], at: [s * 0.062, 0.036, 0.145], color: belly },
+        { ball: [0.07, 0.105, 0.125], at: [s * 0.135, 0.105, -0.06], rot: [0.35, 0, 0], color: fur }, { ball: [0.044, 0.032, 0.07], at: [s * 0.15, 0.032, 0.05], rot: [0, s * 0.3, 0], color: belly }]),
+      ...(stripes ? [-0.02, 0.07, 0.145].map((d) => { const k = Math.sqrt(1 - (d / 0.22) ** 2); return { roll: [[-1.2, -0.6, 0, 0.6, 1.2].map((a) => [Math.sin(a) * 0.138 * k, 0.3 + d, 0.015 + d * 0.2 - Math.cos(a) * 0.133 * k]), 0.024], color: stripes }; }) : [])], tailSit: [0.09, -0.24, -1.05],
     legs: [[-0.09, 0.2], [0.09, 0.2], [-0.09, -0.18], [0.09, -0.18]],
     leg: [{ drum: [0.055, 0.05, 0.17], at: [0, -0.17, 0], color: fur }, { ball: [0.06, 0.04, 0.07], at: [0, -0.155, 0.02], color: belly }],
     tail: [{ roll: [[[0, 0, 0], [0, 0.04, -0.1], [0, 0.15, -0.17], [0, 0.3, -0.16], [0.02, 0.38, -0.1]], 0.042], color: fur }, { ball: 0.045, at: [0.02, 0.38, -0.1], color: stripes ?? fur }],
@@ -655,7 +680,11 @@ export function dog({ fur = tone(P.wood, 0.3), ears = tone(P.wood, -0.15), patch
     kind: 'dog', hip: 0.21, rear: -0.2, legLen: 0.21, head: [0, 0.52, 0.34], face: 0.22, faceAt: [0, 0.05, 0.135], cheeks: null, ball: [0.17, 0.16, 0.16, 0, -0.05, -0.135], mouth: { y: -0.52, size: 0.8, on: [0.1, 0.08, 0.11, 0, -0.1, -0.005] }, brow: tone(ears, -0.35), tailAt: [0, 0.42, -0.31], tailUp: 0.2, lie: true,
     body: [{ ball: [0.2, 0.18, 0.33], at: [0, 0.34, 0], color: fur }, { ball: [0.13, 0.11, 0.1], at: [0, 0.32, 0.23], color: belly }, ...(patch ? [{ ball: [0.13, 0.1, 0.15], at: [0.08, 0.43, -0.06], rot: [0, 0, -0.4], color: patch }] : [])],
     headL: [{ ball: [0.17, 0.16, 0.16], color: fur }, { ball: [0.1, 0.08, 0.11], at: [0, -0.05, 0.13], color: belly }, { ball: [0.045, 0.035, 0.03], at: [0, -0.005, 0.235], color: P.ink },
-      ...sides((s) => [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }]), { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: P.blush }],
+      { ball: [0.04, 0.02, 0.05], at: [0, -0.115, 0.17], rot: [0.4, 0, 0], color: P.blush }],
+    loose: sides((s) => [{ lumps: [{ ball: [0.06, 0.14, 0.085], at: [s * 0.16, -0.04, -0.01], rot: [0, 0, s * 0.35], color: ears }], at: [s * 0.13, 0.08, -0.01], dir: [s * 0.3, -1, 0], len: 0.2, beat: 2.4, hang: 0.35, max: 0.8, in: [-s, 0, 0] }]),
+    sit: [{ ball: [0.185, 0.17, 0.19], at: [0, 0.165, -0.12], color: fur }, { ball: [0.16, 0.25, 0.155], at: [0, 0.345, 0.015], rot: [0.22, 0, 0], color: fur }, { ball: [0.105, 0.14, 0.07], at: [0, 0.37, 0.125], rot: [0.1, 0, 0], color: belly },
+      ...sides((s) => [{ turn: [[0, 0], [0.05, 0.01], [0.052, 0.1], [0.064, 0.22], [0.05, 0.31], [0, 0.34]], soft: true, at: [s * 0.083, 0.02, 0.145], rot: [-0.1, 0, 0], color: fur }, { ball: [0.066, 0.045, 0.088], at: [s * 0.083, 0.045, 0.178], color: belly },
+        { ball: [0.082, 0.125, 0.145], at: [s * 0.155, 0.125, -0.07], rot: [0.35, 0, 0], color: fur }, { ball: [0.056, 0.04, 0.095], at: [s * 0.18, 0.04, 0.06], rot: [0, s * 0.3, 0], color: belly }]), ...(patch ? [{ ball: [0.12, 0.14, 0.09], at: [0.07, 0.33, -0.1], rot: [0.3, -0.4, 0], color: patch }] : [])], tailSit: [0.1, -0.29, -1.2],
     legs: [[-0.1, 0.2], [0.1, 0.2], [-0.1, -0.2], [0.1, -0.2]],
     leg: [{ drum: [0.062, 0.056, 0.21], at: [0, -0.21, 0], color: fur }, { ball: [0.068, 0.045, 0.085], at: [0, -0.19, 0.025], color: belly }],
     tail: [{ roll: [[[0, 0, 0], [0, 0.08, -0.07], [0, 0.18, -0.09]], 0.045], color: fur }],
@@ -888,7 +917,7 @@ export function dancer({ robe = P.roof, trim = P.accent, apron = P.sky, crown, h
   const ph = seed * 0.37 + phase, k = Math.min(1, every / 2.4);
   root.userData.kind = 'person'; root.name = lead ? 'lead dancer' : 'dancer'; root.pose = pose;
   root.face = f; root.head = head; root.arms = arms; root.elbows = joints.map((a) => a.el); root.hands = joints.map((a) => a.hand); root.joints = joints; root.size = size; root.body = body; root.skirt = skirt; root.spin = spin;
-  root.watch = (target, k = 1) => { gaze(head, f, target, k); return root; };                                              // after tick(t), as on person()
+  root.watch = (target, k = 1) => { gaze(head, f, target, k); root.userData.watching = Math.max(root.userData.watching ?? 0, k); return root; };                                              // after tick(t), as on person()
   root.reach = (target, k = 1, hand = 1) => { if (k > 0) { spot(target, PD); body.updateWorldMatrix(true, false); const miss = bend(joints[hand], body.worldToLocal(PD), k); if (k > 0.98 && miss > 0.02) root.userData.short = Math.max(root.userData.short ?? 0, miss * size); } return root; };
   root.tick = (t) => {
     f.tick(t);

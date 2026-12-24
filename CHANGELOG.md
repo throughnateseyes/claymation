@@ -1,5 +1,30 @@
 # Changes
 
+## Unreleased
+
+Clay people find their voices, and loose things swing.
+- `stage.say(kid, 2.5, 'Is that for me?', { feel: 'delighted' })`: babble, a made-up language worked out from the line's own mouths. Questions rise, cross
+  lines growl, sleepy ones drag. Nine voices, three styles, eight feelings and 23 noises such as `*giggle*` and `*whine*`. No recordings and no services.
+- The head nods on the strong syllables, music drops under a line, and a character's `voice` is saved with them in the cast.
+- `clip` writes an `.srt` with the lines. `check` says when two people talk at once or the film ends in the middle of a line.
+- Braids, ponytails, long hair, locs, scarf ends, hat bobbles and dog ears lag, swing past and settle. `loose()` in `clay-swing.js` does it for a part of your own.
+- Fixed: in outdoor scenes a grey slab (the window sill of the maker's room) could show through the painted sky.
+- **Hands that hold things.** New `clay-grip.js`: people have a palm, a thumb and fingers, wrists that bend, and grips found on the thing's real surface. `reach`,
+  `take`, `pass`, `carry`, `hug`, `highFive`, `pat` and `stroke` all use it. New: `by` (a handle, the tail of a bow), `from`, `high`, `off`, and `hands` on `strike`.
+- `carry` tilts the load when one of the two is smaller, clasps a slim end and holds a wide one from under.
+- New: `capture.mjs hands` measures every hold through the whole film and photographs each one close up. `check`, `sheet` and `direct` report a hand that is off what it holds.
+- Sitting dogs and cats are their own sculpt, with haunches and front legs that belong to them, and a tail that wags (`dog.wag = 1`).
+- Fixed: the painted sky of outdoor scenes had visible bands in tall frames.
+- Hair goes down the back of the head to the neck. Footprints are the shape of a boot.
+- **A character maker.** `cast.mjs make` opens a page with a clay person on a turntable: pick the body, hair, clothes, face, walk, habits and voice, try every
+  feeling, and save them to your cast for any film. Works on a phone. `make --out file.html` packs it into one file.
+- **Livelier faces.** Nine new feelings (sad, hopeful, awe, proud, shy, love, content, determined, yuck), cheeks that push up, puff and flush, shiny eyes, and real
+  blinks with a lid. `react()` plays a feeling with the whole body. People and pets near a speaker look, nod and tilt their heads by themselves.
+- **Story starters.** `new.mjs my-film --story birthday`, `new-pet` or `cheer-up` gives a finished 17 to 18 second film with the people, lines and colours at the top to change.
+- `strike({ place: ['hips', 'hips'] })` puts hands on hips, cheeks, chin, chest and more by name.
+- In a hug between two people of the same size, each holds the other's sides instead of reaching past what the arm can do.
+- New example `the-tree.js`: Pip and Nana carry a Christmas tree home, and it takes the dog to turn it on.
+
 ## 0.12.0 (2026-12-23)
 **Two people, one thing**
 - New: `clay-duet.js`. Hand something over, hug, high five, hold hands, pat a shoulder, stroke a dog, carry a box together. It works out where each must stand

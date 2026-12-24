@@ -22,10 +22,12 @@ function save(root, req, res) {
     fs.writeFile(path.join(root, 'director.json'), body, (e) => { res.writeHead(e ? 500 : 204); res.end(); });
   });
 }
-export function serve(dir, port = 0) {
+// also(req, res): asked first. True when it has dealt with the request (scripts/cast.mjs saves characters this way)
+export function serve(dir, port = 0, { also } = {}) {
   const root = path.resolve(dir);
   return new Promise((ok, no) => {
     const s = http.createServer((req, res) => {
+      if (also?.(req, res)) return;
       if (req.method === 'PUT') { save(root, req, res); return; }
       let f;
       try { f = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { res.writeHead(400); res.end(); return; }

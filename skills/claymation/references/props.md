@@ -2,7 +2,8 @@
 
 `lib/clay-props.js` holds ready-made clay props. Use them for everything that is not the hero, and often for the hero
 too. Read this page, not the source. Picture of every prop: `assets/gallery/props.jpg`. Four complete scenes to start
-from: `assets/starters/` (`city-block`, `room`, `market-street`, `landscape`); copy one over `scene.js` and edit it.
+from: `assets/starters/` (`city-block`, `room`, `market-street`, `landscape`); copy one over `scene.js` and edit it. For a whole short film to change, see
+`new.mjs --story` in SKILL.md.
 
 ```js
 import { usePalette, put, crowd, spread, make, move, tone, tree, house, person, cat, snow } from './lib/clay-props.js';
@@ -144,7 +145,7 @@ stage.add(kid, (t) => {
   other.strike(duckAct(t)); kid.strike(hitAct(t));
   kid.hat.rotation.x = jiggle(t, 3.2, 0.1);             // a loose part keeps going after the body stops. Keep it small
 });
-kid.hold(lantern);                                      // once, while building: it now moves with the hand
+kid.hold(lantern);                                      // once, while building: it now moves with the hand, in a closed fist
 ```
 
 | `strike` channel | Does |
@@ -156,8 +157,10 @@ kid.hold(lantern);                                      // once, while building:
 | `lean`, `sway`, `twist`, `up` | the body: radians forward, sideways, round; height off the ground |
 | `squash` | 0.2 is a fifth shorter and wider (a dip before a jump or a cheer); negative stretches |
 | `look`, `nod`, `tilt` | the head, radians |
+| `hands` | `open`, `rest`, `cup`, `fist`, `point`, or `[hand 0, hand 1]`: how the fingers are |
+| `place` | where the hands go, `[arm 0, arm 1]`: `hips` `cheeks` `mouth` `chin` `chest` `clasp` `hands` `belly` `ears` `behind`, or `[side, height, front]`. `reach` 0 to 1 is how far they have got there |
 | `eyes`, `mouth` | 0 shut to 1 wide; a mouth by name (see Faces) |
-| `feel`, `brows`, `lids` | a whole expression by name, or only its eyebrows or eyelids (see Faces) |
+| `feel`, `brows`, `lids`, `cheeks` | a whole expression by name, or only that part of it (see Faces) |
 
 | Beat option | Default | Use |
 |---|---|---|
@@ -193,14 +196,27 @@ stage.add(dog, (t) => { dog.tick(t); dog.watch(mug); });                // cats 
 
 | Call | Does |
 |---|---|
-| `reach(target, k, hand)` | the palm goes to the target. `k` 0 to 1 is how far along (a `beats()` channel). `hand` 0, 1 (default) or `'both'`, one each side of a thing |
-| `take(t, thing, { at, until, to, hand, hold })` | picks the thing up at second `at`, carries it, puts it down at `to` (default: where it lay) by `until`. It lies still before and after. `hold` is where the hand carries it, from the body: `[side, height, front]`; the mouth is about `[0.12, 0.86, 0.33]` |
+| `reach(target, k, hand, how)` | the palm goes to a point, or lies flat on the surface of a thing. `k` 0 to 1 is how far along (a `beats()` channel). `hand` 0, 1 (default) or `'both'`, one each side of a thing. `how` is in the next table |
+| `take(t, thing, { at, until, to, hand, hold })` | picks the thing up at second `at`, carries it, puts it down at `to` (default: where it lay) by `until`. It lies still before and after. `hold` is where the hand carries it, from the body: `[side, height, front]`; the mouth is about `[0.12, 0.86, 0.33]`. `by: [x, y, z]` is the place on the thing, in its own space, where it is held: a handle, the tail of a bow |
 | `watch(target, k)` | eyes first, then the head, as far as a neck turns. People, cats and dogs |
 | `walkTo(t, path, from, to)` | stands at the start of `path`, walks it between those seconds, stands at its end, feet together. True while walking. For someone who arrives and then acts; use `pose: 'stand'` |
 
-A target is `[x, y, z]` in the world or an object: a character means their face, anything else its middle. An arm is about a third
-of a unit long (0.45 with a stretch), so stand people close to what they touch: `check` says `a hand stops 0.2 short of what it
-reaches for` when they are not. Call `strike` with a `lean` before `reach`, not after, or the hand moves off its target. Have
+| `how` for `reach` | Use |
+|---|---|
+| `from` | the side the palm comes to: `near` (by the shoulder, the default), `side` (round it, like a cup), `top` (a button, a dog's head), `under` (a tray), or a direction `[x, y, z]` |
+| `high`, `by` | how far up the thing, 0 its foot to 1 its top; or an exact place on it, `[x, y, z]` in its own space |
+| `off` | how far above the surface the palm waits: `kid.reach(button, k, 0, { from: 'top', off: 0.1 * (1 - press) })` |
+| `palm` | for a point instead of a thing: the way the palm faces, `[0, -1, 0]` is down |
+| `shape` | `open`, `cup`, `fist`, `point`: left out, the fingers close until they meet the clay |
+
+**Hands hold the real surface.** The palm lies on the clay itself, the wrist bends to fit and the fingers wrap as far as the thing lets them. So give
+`reach` the thing, not a point you worked out near it, and move the thing before anyone reaches for it in the tick. Then run `capture.mjs my-scene hands`:
+one picture with a close-up of every hold, and the distance from each palm to the clay. Look at it before any final render: a hand that
+holds air is invisible in a small storyboard and the first thing a viewer sees.
+
+A target is `[x, y, z]` in the world or an object: a character means their face. For `watch`, a thing means its middle. An arm is about a third
+of a unit long (0.45 with a stretch), so stand people close to what they touch: `check` says `Pip's hand is 0.2 short of the tree between
+4.5 and 6 s` when they are not. Call `strike` with a `lean` before `reach`, not after, or the hand moves off its target. Have
 people look at whoever is acting: `watch` on two or three bystanders ties a scene together more than any prop.
 
 `kid.handAt()` is where the hand is now, for a toss that starts exactly there. Whatever someone carries should sit on
@@ -246,12 +262,12 @@ stage.tick((t) => {
 |---|---|
 | `place(a, b, how, { side })` | stands `b` where it works. `how`: `give`, `hug`, `five`, `talk` (face to face), `hands`, `pat` (side by side), `stroke` (beside an animal). Sizes are allowed for |
 | `arrive(a, b, how, from)` | the path for `b.walkTo` that ends there, coming in the right way round |
-| `pass(t, thing, steps)` | one thing through several hands. A step is `{ who, at, hand, hold }` or `{ at, to }` to put it down. Both hold on for a quarter of a second, and look where people look |
+| `pass(t, thing, steps)` | one thing through several hands. A step is `{ who, at, hand, hold, by }` or `{ at, to }` to put it down. Both hold on for a quarter of a second, and look where people look |
 | `hug(a, b, k, { side })` | the small one's face goes to the big one's chest. If it is turned away from the lens, `side: -1` |
 | `highFive(t, a, b, at)` | hands up, a wait, a clap at second `at` |
 | `holdHands(a, b, k, { t })` | the near hands meet; pass `t` and they swing. Works walking, if both paths have the same shape |
 | `pat(t, a, b, k)`, `stroke(t, who, animal, k)` | a hand on a shoulder; a hand on a dog that shuts its eyes |
-| `carry(t, a, b, box, { path, at, until })` | they bend, lift, walk it along `path` and put it down. One walks backwards. Stand them with `carrySpots(a, b, box, path)` |
+| `carry(t, a, b, box, { path, at, until })` | they bend, lift, walk it along `path` and put it down. One walks backwards. A slim end is clasped between two hands, a wide one held from under, and the smaller one's end rides lower (`level: true` for a cake). Stand them with `carrySpots(a, b, box, path)` |
 
 People turned exactly face to face show the lens two ears. Turn each about 20 degrees toward it while they talk, square on for the hug.
 
@@ -260,6 +276,7 @@ People turned exactly face to face show the lens two ears. Turn each about 20 de
 A character you like is worth keeping: same face, clothes, walk and habits in the next film, whatever colours that one uses.
 
 ```
+node <this skill>/scripts/cast.mjs make                       # a page where the user makes one by hand, and saves them to the shelf
 node <this skill>/scripts/cast.mjs list                       # who is on the shelf already. Look before inventing someone
 node <this skill>/scripts/cast.mjs new my-scene Pip           # my-scene/cast/pip.js, to fill in
 node <this skill>/scripts/cast.mjs show my-scene pip          # a picture: front, side, back, walking
@@ -298,12 +315,14 @@ show: give it a mouth). A `bird` has brows and lids but keeps its beak.
 
 | `act` and `strike` | Names |
 |---|---|
-| `feel` (mouth, eyes, brows and lids together) | `surprised` `worried` `cross` `sleepy` `delighted` `sly` |
+| `feel` (the whole face) | `surprised` `worried` `cross` `sleepy` `delighted` `sly` `sad` `hopeful` `awe` `proud` `shy` `love` `content` `determined` `yuck` |
 | `mouth`, speech | `closed` `small` `wide` `round` `teeth` `tongue` |
 | `mouth`, feelings | `grin` `smirk` `gritted` `laugh` `pout` `frown` `wavy` |
 | `mouth`, the first four | `smile` (the resting face) `sad` `flat` `o` |
 | `brows` | `rest` `up` `worried` `cross` `flat` `sly` |
 | `lids` | `half` `cross` `worried` `shut` |
+| `cheeks` | `rest` `up` `flush` `puff` `low`. A `grin` or a `laugh` pushes them up by itself |
+| `eyes` | 0 shut to 1 wide, or `wide` `shiny` `squeezed` |
 
 ```js
 p.face.act({ feel: 'cross' });                          // on anything with a .face, after its tick(t)
@@ -316,7 +335,32 @@ Leave a thing out and it goes back to rest, so give the whole face each frame. A
 keeps the resting face. `EXPRESSIONS` in `claykit.js` lists every name. For a straight mouth on a person use `closed`:
 `flat` sits half hidden under the nose. On a `cat` or `dog` the first four are mostly behind the muzzle: use the others.
 
-**Talking.** `talk(t, line)` turns plain text into mouth shapes, two clay frames to a sound, with a closed mouth on m, b, p
+**A whole reaction.** `react(who, t, at, feel, { seconds: 1.6, size: 1, hands: true })` from `lib/clay-acting.js` does the face, the head, the body and
+the hands together, with a wind-up and a settle. Call it in the tick, after `who.tick(t)`. Give `hands: false` to someone who is holding something.
+
+```js
+react(kid, t, 5.2, 'awe', { seconds: 2 });              // the cake comes in
+react(pup, t, 13.2, 'content', { seconds: 5 });         // cats and dogs use head, tail and face
+```
+
+**Listening is free.** While somebody speaks, everyone near looks at them, nods or tilts their head, and shows a little of the feeling, unless your tick
+already gave them something to do. Turn it off with `who.listens = false`, or for one line with `stage.say(..., { heard: false })`: use that for a sigh
+nobody should notice, and in a cut where something else must be the only thing that moves. Blinks are free as well.
+
+**Speaking aloud.** `stage.say(who, at, line, options)` is the whole of it: a babble voice, the mouth, and a nod on the strong
+syllables. Call it once while building, not in a tick. It returns `{ from, to, seconds }`, to time the next line and the cuts by.
+
+```js
+const a = stage.say(kid, 0.5, 'Nana! I brought you something warm.', { feel: 'delighted' });
+const b = stage.say(nana, a.to + 0.35, '*ooh* Is that for me?', { feel: 'surprised' });     // *ooh* is a noise, not a word
+stage.say(pup, b.to + 0.3, '*whine* Me too');                                              // a dog barks its words, a cat mews them, a bird chirps
+```
+
+Keep acting with `strike()` as before: while a line lasts, its mouth wins, and its feeling shows unless you set one. Everybody
+has a voice from their size and seed. Give a lead one of their own: `person({ voice: 'kid' })`, or in `cast/<name>.js`. Voices,
+feelings and noises are in `references/sound.md`. The words themselves cannot be made out, so the picture has to tell the story.
+
+**Mouths only.** `talk(t, line)` turns plain text into mouth shapes, two clay frames to a sound, with a closed mouth on m, b, p
 and at commas and full stops. It is worked out from the spelling, not from sound, so it needs no audio and is the same
 every time. Outside the line it returns `rest` (nothing, unless you give one).
 
@@ -331,6 +375,20 @@ talk(t - SAY, LINE, { seconds: 3.2 });                  // fitted to a recording
 
 Let the head and a hand carry the line as well: a mouth alone reads as a puppet on a shelf. Check it with
 `motion=2,FROM` on a close shot.
+
+## What hangs loose
+
+Braids, ponytails, long hair, locs, scarf ends, the bobble on a hat and a dog's ears swing by themselves: they lag when the body sets
+off, go past when it stops, and settle. Nothing to call, and any frame of the film still comes out the same. So give a lead something that
+swings, and a reason to stop short. `settings.swing: false` holds everything still. For a part of your own:
+
+```js
+import { loose } from './lib/clay-swing.js';
+kid.body.add(loose([0.2, 0.55, 0.2], model([{ ball: 0.05, at: [0.2, 0.42, 0.2], color: '#f2c94c' }]), { len: 0.14, in: [0, 0, -1] }));   // the point it hangs from; the model where it belongs
+```
+
+Options: `dir` which way it hangs (`[0, -1, 0]`), `len` how long (short swings wider), `beat` swings a second (2.1), `damp` how soon it settles (0.24),
+`give` how much bigger than life (1.8), `max` the widest, in radians (0.65), `in` the way to the body it must not go through.
 
 ## Other materials: only clay is clay
 
