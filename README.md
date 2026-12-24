@@ -21,6 +21,7 @@ Every picture and film on this page is a real render from the skill, made by an 
 Each was made by an agent from a sentence or a few pictures. All have sound except the Christmas square and the snow day, which are
 silent so you can put your own music on it.
 
+- The Tree, a kid and their nana bring home a Christmas tree that will not light up (24 s, with voices): [vertical](https://github.com/throughnateseyes/claymation/releases/download/v0.13.0/the-tree-vertical.mp4), [wide](https://github.com/throughnateseyes/claymation/releases/download/v0.13.0/the-tree-wide.mp4)
 - Snow day, a kid brings their grandmother cocoa (18 s): [vertical](https://github.com/throughnateseyes/claymation/releases/download/v0.12.0/snow-day-vertical.mp4), [wide](https://github.com/throughnateseyes/claymation/releases/download/v0.12.0/snow-day-wide.mp4)
 - Christmas square, from three reference pictures (17 s): [vertical](https://github.com/throughnateseyes/claymation/releases/download/v0.4.0/christmas-square-vertical.mp4), [wide](https://github.com/throughnateseyes/claymation/releases/download/v0.4.0/christmas-square-wide.mp4)
 - [Night market](https://github.com/throughnateseyes/claymation/releases/download/v0.3.1/night-market.mp4) (16 s, vertical)
