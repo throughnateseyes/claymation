@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.13.0 (2026-12-24)
 
 Clay people find their voices, and loose things swing.
 - `stage.say(kid, 2.5, 'Is that for me?', { feel: 'delighted' })`: babble, a made-up language worked out from the line's own mouths. Questions rise, cross

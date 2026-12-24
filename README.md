@@ -207,7 +207,7 @@ Built by an agent from three photos and no other information. Photo: NOAA, publi
 | `assets/template/`, `assets/starters/` | A starter page, a small worked scene, and four scenes to start from |
 | `assets/stories/` | Three finished short films with the people, lines and colours at the top to change |
 | `assets/maker/` | The character maker page |
-| `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, the Christmas square, and a snow day with a kid and their grandmother |
+| `assets/examples/` | San Francisco (toy scale and true scale), a rainy night market with a sleepy cat, the Christmas square, a snow day with a kid and their grandmother, and a Christmas tree that needs the dog to turn it on |
 | `assets/gallery/` | Finished scenes with the prompt that made each one: the quality bar the agent aims for |
 | `scripts/` | `new` starts a project, `capture` photographs, films, makes GIFs and checks movement, direction and every hand that holds something, `cast` makes and keeps characters, `palette` reads colours from photos, `bench` measures speed, `serve` previews, `bundle` makes one file |
 
